@@ -64,6 +64,11 @@ body {
   transition: background-color 220ms ease;
 }
 
+:where(button, a, input, select, textarea, [tabindex]):focus-visible {
+  outline: 2px solid var(--mornica-emerald);
+  outline-offset: 3px;
+}
+
 .font-tabular {
   font-variant-numeric: tabular-nums;
 }
@@ -76,10 +81,42 @@ body {
 input[type="range"].mornica-slider {
   -webkit-appearance: none;
   appearance: none;
-  height: 6px;
+  box-sizing: border-box;
+  height: 36px;
+  margin: 0;
+  padding: 0;
   border-radius: 9999px;
   outline: none;
   cursor: pointer;
+  background-color: transparent;
+  touch-action: pan-y;
+}
+
+input[type="range"].mornica-slider:focus-visible {
+  outline: 2px solid var(--mornica-emerald);
+  outline-offset: 3px;
+}
+
+input[type="range"].mornica-slider::-webkit-slider-runnable-track {
+  height: 6px;
+  border-radius: 9999px;
+  background: linear-gradient(
+    to right,
+    var(--mornica-emerald) var(--range-progress, 0%),
+    var(--mornica-slate-border) var(--range-progress, 0%)
+  );
+}
+
+input[type="range"].mornica-slider::-moz-range-track {
+  height: 6px;
+  border-radius: 9999px;
+  background: var(--mornica-slate-border);
+}
+
+input[type="range"].mornica-slider::-moz-range-progress {
+  height: 6px;
+  border-radius: 9999px;
+  background: var(--mornica-emerald);
 }
 
 input[type="range"].mornica-slider::-webkit-slider-thumb {
@@ -105,4 +142,15 @@ input[type="range"].mornica-slider::-moz-range-thumb {
   background: var(--mornica-amber-start);
   border: 2px solid var(--mornica-midnight-bg);
   cursor: pointer;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }

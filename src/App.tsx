@@ -220,8 +220,7 @@ export function App() {
 
       <main className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-5 pb-28 space-y-6">
         {/* Scrollable Single-Line Navigation Tab Strip */}
-        <div
-          role="tablist"
+        <nav
           aria-label="Moronto Music sections"
           className="bg-[var(--mornica-slate-header)] border border-[var(--mornica-slate-border)] rounded-2xl flex items-stretch overflow-x-auto"
         >
@@ -231,8 +230,7 @@ export function App() {
               <button
                 key={tab}
                 type="button"
-                role="tab"
-                aria-selected={active}
+                aria-current={active ? 'page' : undefined}
                 onClick={() => musicoletStore.selectTab(tab)}
                 className={`relative py-3 px-4 flex items-center justify-center gap-2 text-xs font-semibold whitespace-nowrap shrink-0 transition-colors ${
                   active
@@ -251,7 +249,7 @@ export function App() {
               </button>
             );
           })}
-        </div>
+        </nav>
 
         {/* Continue Listening Card + One-Click Studio Templates on Home (Tracks Tab) */}
         {uiState.selectedTab === LibraryViewTab.TRACKS && activeTrack && (

@@ -241,7 +241,7 @@ export function MusicoletHeader({ uiState }: MusicoletHeaderProps) {
           type="button"
           onClick={() => musicoletStore.selectTab(LibraryViewTab.UPGRADE)}
           aria-label="Pro Global Streaming Coming Soon"
-          className="h-8 px-1.5 flex items-center justify-center gap-1 rounded-lg bg-[var(--mornica-slate-card)] border border-[var(--mornica-slate-border)] text-[#FFBE55] text-[11px] font-bold whitespace-nowrap transition-colors"
+          className="min-h-[40px] px-1.5 flex items-center justify-center gap-1 rounded-lg bg-[var(--mornica-slate-card)] border border-[var(--mornica-slate-border)] text-[#FFBE55] text-[11px] font-bold whitespace-nowrap transition-colors"
         >
           <Crown className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
           <span>Pro Soon</span>
@@ -251,7 +251,7 @@ export function MusicoletHeader({ uiState }: MusicoletHeaderProps) {
           type="button"
           onClick={() => musicoletStore.setEqModalOpen(true, 'EQUALIZER')}
           aria-label="Open 10-band Equalizer"
-          className={`h-8 px-1.5 flex items-center justify-center gap-1 rounded-lg border text-[11px] font-bold whitespace-nowrap transition-colors ${
+          className={`min-h-[40px] px-1.5 flex items-center justify-center gap-1 rounded-lg border text-[11px] font-bold whitespace-nowrap transition-colors ${
             uiState.equalizer.enabled
               ? 'bg-[var(--mornica-emerald-dark)] border-[var(--mornica-emerald)]/60 text-[var(--mornica-emerald)]'
               : 'bg-[var(--mornica-slate-card)] border-[var(--mornica-slate-border)] text-[#A5B6CA]'
@@ -265,7 +265,7 @@ export function MusicoletHeader({ uiState }: MusicoletHeaderProps) {
           type="button"
           onClick={() => musicoletStore.setEqModalOpen(true, 'CROSSFADE')}
           aria-label="Open Crossfade Settings"
-          className={`h-8 px-1.5 flex items-center justify-center gap-1 rounded-lg border text-[11px] font-bold whitespace-nowrap transition-colors ${
+          className={`min-h-[40px] px-1.5 flex items-center justify-center gap-1 rounded-lg border text-[11px] font-bold whitespace-nowrap transition-colors ${
             uiState.crossfade.enabled
               ? 'bg-[var(--mornica-emerald-dark)] border-[var(--mornica-cyan)]/70 text-[var(--mornica-cyan)]'
               : 'bg-[var(--mornica-slate-card)] border-[var(--mornica-slate-border)] text-[#A5B6CA]'
@@ -283,7 +283,7 @@ export function MusicoletHeader({ uiState }: MusicoletHeaderProps) {
           type="button"
           onClick={() => musicoletStore.setSleepTimerModalOpen(true)}
           aria-label="Open Sleep Timer"
-          className={`h-8 px-1.5 flex items-center justify-center gap-1 rounded-lg border text-[11px] font-bold whitespace-nowrap transition-colors ${
+          className={`min-h-[40px] px-1.5 flex items-center justify-center gap-1 rounded-lg border text-[11px] font-bold whitespace-nowrap transition-colors ${
             uiState.sleepTimerRemainingSec !== null
               ? 'bg-[var(--mornica-slate-card-elevated)] border-[#FFBE55] text-[#FFBE55]'
               : 'bg-[var(--mornica-slate-card)] border-[var(--mornica-slate-border)] text-[#A5B6CA]'

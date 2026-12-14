@@ -20,6 +20,7 @@ import {
   Timer,
   X,
 } from 'lucide-react';
+import type { CSSProperties } from 'react';
 import {
   type MusicoletUiState,
   musicoletStore,
@@ -89,7 +90,7 @@ export function MiniPlayerBar({ uiState, activeTrack }: PlayerProps) {
             type="button"
             onClick={() => musicoletStore.togglePlayPause()}
             aria-label={uiState.isPlaying ? 'Pause' : 'Play'}
-            className="min-w-[48px] h-[38px] px-4 rounded-full mornica-amber-gradient text-[#0B101B] flex items-center justify-center shadow-md hover:brightness-105 active:scale-95 transition-transform"
+            className="min-w-[48px] min-h-[44px] px-4 rounded-full mornica-amber-gradient text-[#0B101B] flex items-center justify-center shadow-md hover:brightness-105 active:scale-95 transition-transform"
           >
             {uiState.isPlaying ? (
               <Pause className="w-5 h-5 fill-current" aria-hidden="true" />
@@ -478,9 +479,7 @@ export function NowPlayingFullModal({ uiState, activeTrack }: PlayerProps) {
             aria-label="Playback position"
             aria-valuetext={`${formatDurationMs(position)} of ${formatDurationMs(maxDuration)}`}
             className="w-full mornica-slider"
-            style={{
-              background: `linear-gradient(to right, #12D9A1 ${sliderPct}%, #24344D ${sliderPct}%)`,
-            }}
+            style={{ '--range-progress': `${sliderPct}%` } as CSSProperties}
           />
           <div className="flex justify-between text-xs text-[#A5B6CA] font-tabular mt-1.5">
             <span>{formatDurationMs(position)}</span>

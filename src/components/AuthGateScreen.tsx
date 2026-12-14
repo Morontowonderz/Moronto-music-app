@@ -102,7 +102,7 @@ export function AuthGateScreen() {
     >
       <div className="w-full max-w-4xl grid grid-cols-1 lg:grid-cols-12 rounded-3xl overflow-hidden bg-[var(--mornica-slate-header)] border border-[var(--mornica-slate-border)]">
         {/* Left Studio Value Panel */}
-        <section className="lg:col-span-5 bg-[var(--mornica-slate-card)] border-b lg:border-b-0 lg:border-r border-[var(--mornica-slate-border)] p-6 sm:p-8 flex flex-col justify-between gap-6">
+        <section className="order-2 lg:order-1 lg:col-span-5 bg-[var(--mornica-slate-card)] border-b lg:border-b-0 lg:border-r border-[var(--mornica-slate-border)] p-6 sm:p-8 flex flex-col justify-between gap-6">
           <div className="space-y-4">
             <div className="flex items-center gap-2.5">
               <div className="w-10 h-10 rounded-xl bg-[var(--mornica-slate-header)] border border-[var(--mornica-slate-border)] flex items-center justify-center">
@@ -163,7 +163,7 @@ export function AuthGateScreen() {
         {/* Right Auth Controls */}
         <section
           aria-label="Account Authentication"
-          className="lg:col-span-7 p-6 sm:p-8 space-y-5"
+          className="order-1 lg:order-2 lg:col-span-7 p-6 sm:p-8 space-y-5"
         >
           {/* Mode Switcher */}
           <div
