@@ -137,11 +137,6 @@ export const PRO_PLANS: ProPlanOption[] = [
   },
 ];
 
-export const ADMOB_TEST_IDS = {
-  BANNER_TRACKS: 'ca-app-pub-3940256099942544/6300978111',
-  REWARDED_EQ: 'ca-app-pub-3940256099942544/5224354917',
-} as const;
-
 export type AdConsentStatus = 'unset' | 'personalized' | 'non_personalized';
 
 export type SponsorTierId = 'supporter' | 'patron' | 'label';

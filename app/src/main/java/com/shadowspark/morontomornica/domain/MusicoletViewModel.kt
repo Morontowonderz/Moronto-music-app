@@ -226,8 +226,8 @@ class MusicoletViewModel(application: Application) : AndroidViewModel(applicatio
     val savedLiveEmail = prefs.getString("live_notify_email", null)
     val savedProEmail = prefs.getString("pro_notify_email", null)
     val savedLang = AppLanguage.fromCode(prefs.getString("moronto_lang", "en"))
-    val savedProPlan = ProPlanId.fromKey(prefs.getString("moronto_pro_plan", null))
-    val isPro = savedProPlan != null
+    // Pro is not sold yet: a stored plan from an older build must not unlock anything.
+    val isPro = false
     val savedTheme = prefs.getString("moronto_theme_id", "emerald-console") ?: "emerald-console"
     val themeId = if (MORONTO_THEMES.any { it.id == savedTheme }) savedTheme else "emerald-console"
     val rewardExpRaw = prefs.getLong("moronto_eq_reward_exp", -1L)
@@ -266,7 +266,7 @@ class MusicoletViewModel(application: Application) : AndroidViewModel(applicatio
         language = savedLang,
         themeId = themeId,
         isPro = isPro,
-        proPlan = savedProPlan,
+        proPlan = null,
         eqRewardUnlockExpiresAtMs = eqRewardExp,
         adConsentStatus = adConsent,
         isAdConsentDialogOpen = false,
@@ -592,9 +592,9 @@ class MusicoletViewModel(application: Application) : AndroidViewModel(applicatio
         adConsentStatus = status,
         isAdConsentDialogOpen = false,
         statusMessage = if (status == AdConsentStatus.PERSONALIZED) {
-          "Saved ad preference: Personalized AdMob test ads."
+          "Saved ad preference: personalized."
         } else {
-          "Saved ad preference: Non-personalized privacy ads."
+          "Saved ad preference: non-personalized."
         },
       )
     }

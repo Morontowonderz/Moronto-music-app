@@ -122,6 +122,7 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
@@ -2733,6 +2734,28 @@ private fun UpgradeScreen(
           Text("What Arrives with Pro Later", color = MornicaCyan, fontWeight = FontWeight.Bold, fontSize = 14.sp)
           PRO_COMING_SOON_HIGHLIGHTS.forEach { bullet ->
             Text("• $bullet", color = MornicaTextMuted, fontSize = 12.sp)
+          }
+          // Restore is not available until real Play Billing ships: shown disabled, never tappable.
+          Surface(
+            shape = RoundedCornerShape(12.dp),
+            color = MornicaSlateCard,
+            border = BorderStroke(1.dp, MornicaSlateBorder),
+            modifier = Modifier
+              .fillMaxWidth()
+              .heightIn(min = 48.dp)
+              .clearAndSetSemantics {
+                contentDescription = "Restore Pro purchase, coming soon"
+                disabled()
+              },
+          ) {
+            Row(
+              modifier = Modifier.heightIn(min = 48.dp).padding(horizontal = 14.dp),
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+              Text("Restore Pro purchase", color = MornicaTextMuted, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+              Text("Coming soon", color = MornicaTextMuted, fontSize = 12.sp)
+            }
           }
         }
       }

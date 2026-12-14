@@ -50,11 +50,6 @@ enum class AdConsentStatus(val key: String) {
   }
 }
 
-object AdMobTestIds {
-  const val BANNER_TRACKS = "ca-app-pub-3940256099942544/6300978111"
-  const val REWARDED_EQ = "ca-app-pub-3940256099942544/5224354917"
-}
-
 data class MorontoThemeOption(
   val id: String,
   val name: String,

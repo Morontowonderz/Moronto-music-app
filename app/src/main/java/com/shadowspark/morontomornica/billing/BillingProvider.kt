@@ -76,36 +76,30 @@ interface BillingProvider {
   fun restorePurchases(storedPlan: ProPlanId?): BillingRestoreResult
 }
 
-class LocalDemoBillingProvider : BillingProvider {
-  override val providerName: String = "Moronto Billing Adapter (Google Play Ready)"
+/**
+ * Pro is not on sale yet. There is no Play Billing and no receipt verification, so this provider
+ * can never grant Pro: purchase and restore always fail. Replace with Play Billing plus
+ * server-side verification before Pro ships.
+ */
+class ComingSoonBillingProvider : BillingProvider {
+  override val providerName: String = "Pro coming soon (no billing connected)"
 
   override fun getAvailablePlans(): List<ProPlanOption> = PRO_PLANS
 
-  override fun purchasePlan(planId: ProPlanId): BillingPurchaseResult {
-    val plan = PRO_PLANS.find { it.id == planId } ?: PRO_PLANS.first()
-    return BillingPurchaseResult(
-      success = true,
-      planId = plan.id,
-      receiptToken = "moronto-pro-${plan.id.key}-${System.currentTimeMillis()}",
-      message = "Activated ${plan.name} (${plan.priceLabel}). Ads removed & all Pro features unlocked.",
+  override fun purchasePlan(planId: ProPlanId): BillingPurchaseResult =
+    BillingPurchaseResult(
+      success = false,
+      planId = planId,
+      receiptToken = null,
+      message = "Pro is coming soon. Nothing was charged or unlocked.",
     )
-  }
 
-  override fun restorePurchases(storedPlan: ProPlanId?): BillingRestoreResult {
-    if (storedPlan != null) {
-      val plan = PRO_PLANS.find { it.id == storedPlan }
-      return BillingRestoreResult(
-        restored = true,
-        activePlan = storedPlan,
-        message = "Restored ${plan?.name ?: "Moronto Music Pro"} from device entitlement record.",
-      )
-    }
-    return BillingRestoreResult(
+  override fun restorePurchases(storedPlan: ProPlanId?): BillingRestoreResult =
+    BillingRestoreResult(
       restored = false,
       activePlan = null,
-      message = "No active Pro purchase found on this device. Connect Google Play Billing or activate Monthly / Lifetime above.",
+      message = "Restoring Pro is coming soon.",
     )
-  }
 }
 
-val morontoBillingProvider: BillingProvider = LocalDemoBillingProvider()
+val morontoBillingProvider: BillingProvider = ComingSoonBillingProvider()
