@@ -3,6 +3,7 @@ package com.shadowspark.morontomornica
 import com.shadowspark.morontomornica.domain.MusicoletEngine
 import com.shadowspark.morontomornica.domain.TrackTagPatch
 import com.shadowspark.morontomornica.model.AUDIO_IMPORT_MIME_TYPES
+import com.shadowspark.morontomornica.model.BUNDLED_DEMO_DURATION_MS
 import com.shadowspark.morontomornica.model.CrossfadeSettings
 import com.shadowspark.morontomornica.model.DEFAULT_QUEUES
 import com.shadowspark.morontomornica.model.EQ_BAND_LABELS
@@ -12,6 +13,7 @@ import com.shadowspark.morontomornica.model.MAX_QUEUES
 import com.shadowspark.morontomornica.model.PlaybackQueue
 import com.shadowspark.morontomornica.model.RepeatMode
 import com.shadowspark.morontomornica.model.SortOption
+import com.shadowspark.morontomornica.model.bundledDemoAudioUri
 import com.shadowspark.morontomornica.model.bundledOfflineTracks
 import com.shadowspark.morontomornica.model.parseLrcLyrics
 import org.junit.Assert.assertEquals
@@ -246,5 +248,14 @@ class MusicoletEngineTest {
       org.junit.Assert.assertTrue("missing $type", type in AUDIO_IMPORT_MIME_TYPES)
     }
     assertEquals(AUDIO_IMPORT_MIME_TYPES.size, AUDIO_IMPORT_MIME_TYPES.toSet().size)
+  }
+
+  @Test
+  fun bundledDemoTracks_listTheRealClipLength() {
+    val tracks = bundledOfflineTracks()
+    assertEquals(6, tracks.size)
+    assertEquals(2_000L, BUNDLED_DEMO_DURATION_MS)
+    assertTrue(tracks.all { it.durationMs == BUNDLED_DEMO_DURATION_MS })
+    assertTrue(tracks.all { it.uri == bundledDemoAudioUri() })
   }
 }

@@ -461,6 +461,10 @@ fun parseLrcLyrics(raw: String?): List<LrcLine> {
 fun bundledDemoAudioUri(packageName: String = "com.shadowspark.morontomornica"): String =
   "android.resource://$packageName/${R.raw.mornica_afrobeats_demo}"
 
+// True length of res/raw/mornica_afrobeats_demo.wav, read from its header: 44,100 frames at
+// 22,050 Hz (mono, 16-bit) = 2,000 ms. Every bundled demo track plays this same clip.
+const val BUNDLED_DEMO_DURATION_MS = 2_000L
+
 fun bundledOfflineTracks(packageName: String = "com.shadowspark.morontomornica"): List<OfflineTrack> {
   val uri = bundledDemoAudioUri(packageName)
   return listOf(
@@ -470,7 +474,7 @@ fun bundledOfflineTracks(packageName: String = "com.shadowspark.morontomornica")
       artist = "Teniola Blaze",
       album = "Lagos Midnight Sessions",
       folderName = "Afrobeats",
-      durationMs = 30_000L,
+      durationMs = BUNDLED_DEMO_DURATION_MS,
       uri = uri,
       releaseYear = 2026,
       sourceType = TrackSourceType.BUNDLED,
@@ -488,7 +492,7 @@ fun bundledOfflineTracks(packageName: String = "com.shadowspark.morontomornica")
       artist = "Kofi & The LogDrums",
       album = "Amapiano Pilot Tapes",
       folderName = "Amapiano",
-      durationMs = 45_000L,
+      durationMs = BUNDLED_DEMO_DURATION_MS,
       uri = uri,
       releaseYear = 2025,
       sourceType = TrackSourceType.BUNDLED,
@@ -505,7 +509,7 @@ fun bundledOfflineTracks(packageName: String = "com.shadowspark.morontomornica")
       artist = "Korede Worship",
       album = "Sunday Sanctuary Tapes",
       folderName = "Gospel",
-      durationMs = 52_000L,
+      durationMs = BUNDLED_DEMO_DURATION_MS,
       uri = uri,
       releaseYear = 2026,
       sourceType = TrackSourceType.BUNDLED,
@@ -521,7 +525,7 @@ fun bundledOfflineTracks(packageName: String = "com.shadowspark.morontomornica")
       artist = "Zainab Soul",
       album = "Afro-Soul Showcase",
       folderName = "Afrobeats",
-      durationMs = 60_000L,
+      durationMs = BUNDLED_DEMO_DURATION_MS,
       uri = uri,
       releaseYear = 2024,
       sourceType = TrackSourceType.BUNDLED,
@@ -537,7 +541,7 @@ fun bundledOfflineTracks(packageName: String = "com.shadowspark.morontomornica")
       artist = "Chinedu Brass",
       album = "Golden Palm Collective",
       folderName = "Highlife",
-      durationMs = 42_000L,
+      durationMs = BUNDLED_DEMO_DURATION_MS,
       uri = uri,
       releaseYear = 2025,
       sourceType = TrackSourceType.BUNDLED,
@@ -552,7 +556,7 @@ fun bundledOfflineTracks(packageName: String = "com.shadowspark.morontomornica")
       artist = "Teniola Blaze",
       album = "Lagos Midnight Sessions",
       folderName = "Afrobeats",
-      durationMs = 36_000L,
+      durationMs = BUNDLED_DEMO_DURATION_MS,
       uri = uri,
       releaseYear = 2026,
       sourceType = TrackSourceType.BUNDLED,
