@@ -56,4 +56,22 @@ object PlaybackPolicies {
     }
     return PlaybackFailureDecision(failures, canSkip, message)
   }
+
+  /** Media3's placeholder package for platform/legacy controllers it cannot identify. */
+  const val LEGACY_CONTROLLER_PACKAGE = "android.media.session.MediaController"
+  const val SYSTEM_UI_PACKAGE = "com.android.systemui"
+
+  /**
+   * Who may connect to the exported media session. The service stays exported because System UI
+   * (notification and lock-screen controls, media resumption) and Bluetooth/car controllers bind to it.
+   * Allowed: this app (incl. Media3's own notification controller), callers Android marks trusted
+   * (system apps, MEDIA_CONTENT_CONTROL holders, enabled notification listeners), System UI, and
+   * unidentified platform controllers (they arrive through the framework session, not a direct bind).
+   * Every other installed app is rejected, so it can neither control playback nor read track titles.
+   */
+  fun shouldAcceptController(callerPackage: String, ownPackage: String, isTrusted: Boolean): Boolean =
+    callerPackage == ownPackage ||
+      isTrusted ||
+      callerPackage == SYSTEM_UI_PACKAGE ||
+      callerPackage == LEGACY_CONTROLLER_PACKAGE
 }

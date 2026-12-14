@@ -24,6 +24,15 @@ class MornicaPlaybackService : MediaSessionService() {
             session: MediaSession,
             controller: MediaSession.ControllerInfo,
           ): MediaSession.ConnectionResult {
+            if (
+              !PlaybackPolicies.shouldAcceptController(
+                callerPackage = controller.packageName,
+                ownPackage = packageName,
+                isTrusted = controller.isTrusted,
+              )
+            ) {
+              return MediaSession.ConnectionResult.reject()
+            }
             val playerCommands =
               MediaSession.ConnectionResult.DEFAULT_PLAYER_COMMANDS.buildUpon()
                 .remove(Player.COMMAND_SET_MEDIA_ITEM)
