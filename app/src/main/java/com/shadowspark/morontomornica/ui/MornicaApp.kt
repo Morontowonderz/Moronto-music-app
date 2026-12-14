@@ -115,8 +115,11 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -693,17 +696,17 @@ private fun TrackRowCard(
 
   Surface(
     onClick = { viewModel.playTrackInActiveQueue(track.id, 0L) },
-    shape = RoundedCornerShape(14.dp),
+    shape = RoundedCornerShape(12.dp),
     color = if (isActive) MornicaSlateElevated else MornicaSlateCard,
     border = BorderStroke(1.dp, if (isActive) MornicaEmerald else MornicaSlateBorder),
-    modifier = Modifier.fillMaxWidth(),
+    modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp),
   ) {
     Row(
-      modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+      modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
       verticalAlignment = Alignment.CenterVertically,
     ) {
       Surface(
-        shape = RoundedCornerShape(10.dp),
+        shape = RoundedCornerShape(12.dp),
         color = if (isActive) MornicaEmeraldDark else MornicaSlateHeader,
         border = BorderStroke(1.dp, if (isActive) MornicaEmerald else MornicaSlateBorder),
         modifier = Modifier.size(44.dp),
@@ -734,7 +737,7 @@ private fun TrackRowCard(
           overflow = TextOverflow.Ellipsis,
         )
         Text(
-          text = "${track.folderName} · ${MusicoletEngine.formatDurationMs(track.durationMs)} · ${track.releaseYear}",
+          text = "${track.folderName} · ${track.releaseYear}",
           color = MornicaCyan,
           fontSize = 11.sp,
           fontWeight = FontWeight.SemiBold,
@@ -743,14 +746,18 @@ private fun TrackRowCard(
         )
       }
 
-      IconButton(onClick = { viewModel.setSharingTrackId(track.id) }) {
-        Icon(
-          imageVector = Icons.Rounded.Share,
-          contentDescription = "Share WhatsApp Status Card",
-          tint = MornicaCyan,
-          modifier = Modifier.size(19.dp),
-        )
-      }
+      // Fixed-width, end-aligned, tabular digits so durations line up down the list.
+      // Share stays reachable from the track options menu.
+      Text(
+        text = MusicoletEngine.formatDurationMs(track.durationMs),
+        color = MornicaTextMuted,
+        fontSize = 12.sp,
+        fontWeight = FontWeight.Medium,
+        style = TextStyle(fontFeatureSettings = "tnum"),
+        textAlign = TextAlign.End,
+        maxLines = 1,
+        modifier = Modifier.width(44.dp),
+      )
 
       IconButton(onClick = { viewModel.toggleFavorite(track.id) }) {
         Icon(
@@ -842,7 +849,7 @@ private fun TracksScreen(
     if (activeTrack != null) {
       item {
         Surface(
-          shape = RoundedCornerShape(16.dp),
+          shape = RoundedCornerShape(24.dp),
           color = MornicaSlateElevated,
           border = BorderStroke(1.dp, MornicaEmerald),
           modifier = Modifier.fillMaxWidth(),
@@ -976,10 +983,10 @@ private fun TracksScreen(
       }
     }
 
-    if (deviceCount == 0) {
+    if (deviceCount == 0 && state.tracks.isNotEmpty()) {
       item {
         Surface(
-          shape = RoundedCornerShape(16.dp),
+          shape = RoundedCornerShape(24.dp),
           color = MornicaSlateCard,
           border = BorderStroke(1.dp, MornicaSlateBorder),
           modifier = Modifier.fillMaxWidth(),
@@ -1019,8 +1026,89 @@ private fun TracksScreen(
       }
     }
 
+    if (tracks.isEmpty()) {
+      item {
+        TracksEmptyState(
+          searchQuery = state.searchQuery,
+          importLabel = strings.importAudio,
+          onImportAudio = onImportAudio,
+          onClearSearch = { viewModel.setSearchQuery("") },
+        )
+      }
+    }
+
     items(tracks, key = { it.id }) { track ->
       TrackRowCard(track = track, state = state, viewModel = viewModel)
+    }
+  }
+}
+
+@Composable
+private fun TracksEmptyState(
+  searchQuery: String,
+  importLabel: String,
+  onImportAudio: () -> Unit,
+  onClearSearch: () -> Unit,
+) {
+  val searching = searchQuery.isNotBlank()
+  Surface(
+    shape = RoundedCornerShape(24.dp),
+    color = MornicaSlateCard,
+    border = BorderStroke(1.dp, MornicaSlateBorder),
+    modifier = Modifier.fillMaxWidth(),
+  ) {
+    Column(
+      modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 28.dp),
+      horizontalAlignment = Alignment.CenterHorizontally,
+      verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+      Icon(
+        imageVector = if (searching) Icons.Rounded.Search else Icons.Rounded.MusicNote,
+        contentDescription = null,
+        tint = MornicaEmerald,
+        modifier = Modifier.size(40.dp),
+      )
+      Text(
+        text = if (searching) "No track matches \u201c${searchQuery}\u201d" else "No music for here yet",
+        color = MornicaTextLight,
+        fontSize = 16.sp,
+        fontWeight = FontWeight.ExtraBold,
+        textAlign = TextAlign.Center,
+      )
+      Text(
+        text = if (searching) {
+          "Check the spelling or clear the search to see your whole library."
+        } else {
+          "Bring your Afrobeats, Amapiano, Highlife and gospel from your phone storage. Everything stays offline on this device, no account needed."
+        },
+        color = MornicaTextMuted,
+        fontSize = 13.sp,
+        textAlign = TextAlign.Center,
+      )
+      Spacer(modifier = Modifier.height(4.dp))
+      if (searching) {
+        OutlinedButton(
+          onClick = onClearSearch,
+          border = BorderStroke(1.dp, MornicaSlateBorder),
+          shape = RoundedCornerShape(12.dp),
+          modifier = Modifier.heightIn(min = 48.dp),
+        ) {
+          Text("Clear search", color = MornicaTextLight, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+        }
+      } else {
+        // Primary CTA: the only place the amber gradient is used on this screen.
+        Box(
+          modifier = Modifier
+            .heightIn(min = 48.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(Brush.horizontalGradient(listOf(MornicaAmberStart, MornicaAmberEnd)))
+            .clickable(role = Role.Button, onClick = onImportAudio)
+            .padding(horizontal = 28.dp),
+          contentAlignment = Alignment.Center,
+        ) {
+          Text(importLabel, color = Color(0xFF0B101B), fontWeight = FontWeight.ExtraBold, fontSize = 14.sp)
+        }
+      }
     }
   }
 }
