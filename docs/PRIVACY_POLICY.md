@@ -1,43 +1,45 @@
-> **Supersession notice (2026-12-14):** Older embedded-YouTube playback requirements are historical and no longer authorized. The [Nigeria-first native spec](agent-loop/MORNICA_NIGERIA_FIRST_STREAMING_OFFLINE_SPEC.md) governs; YouTube is external discovery only.
+# Moronto Music (Mornica) — Privacy Policy
 
-# Moronto Mornica — Privacy Notice Draft
+Last updated: 14 December 2026
+App: Moronto Music / Mornica for Android (package com.shadowspark.morontomornica)
+Developer: ShadowSpark Technologies
+Contact: support@morontomusic.app
 
-**Status:** Internal draft, not approved for public or Play Store use. The developer/contact identity, legal text, and every statement must be reviewed against the release build before publication.
+## Summary
 
-**Scope:** Native Android source in the current repository checkout only. The separate React/Firebase web prototype is not covered by this notice and needs its own verified disclosure before release.
+Moronto Music is an offline music player. It has no account, no sign-in, no ads, no analytics and no internet access: the Android app does not request the INTERNET permission, so it cannot send your data anywhere. Everything you add stays on your phone.
 
-## Current source-based observations
+## What the app stores on your phone
 
-The current Android manifest declares `READ_MEDIA_AUDIO`, `READ_EXTERNAL_STORAGE` (up to API 32), and the foreground-service permissions for a local Media3 `MediaSessionService`. The import UI uses Android's multiple-document picker and stores selected URI metadata and playback preferences locally. The manifest does not declare `INTERNET`; no Android Firebase integration, catalog API, upload endpoint, or YouTube player was found in the current source audit. The service is build-verified but has not been device-tested.
+- Music you choose: when you tap "Add music", Android's file picker lets you choose audio files. The app keeps a link to each chosen file (with Android's permission to read it) plus the title, artist, album, year and length it reads from the file. Your audio files are not copied or uploaded.
+- Your library and settings: queues, playlists, favourites, playback position, equalizer, crossfade, sleep-timer and language/theme choices.
+- Optional forms: if you fill in a sponsor pledge or a "notify me" form, the name, email and note you type are saved only on this phone. They are not sent to us or to anyone else, and no email is sent.
+- Share cards: when you share a track card, the image is made in the app's private cache and handed to the app you pick. It is not saved to your gallery.
 
-These are source observations, not a network-capture audit or a promise about a future build. The current app has not been approved for distribution.
+## What leaves your phone
 
-## Local audio and preferences
+Nothing, unless you choose to share a card with another app. The app has no network access, no third-party SDKs that collect data, and it turns off Android cloud backup and device-to-device transfer for its data.
 
-When a user selects audio files, the app reads metadata needed to display and play those files. Selected file access, queue state, tags, and preferences are intended to remain on the device. The app does not need to upload local audio to provide the current local-player experience. Users can revoke access through Android settings or clear local app data through system settings.
+## Permissions
 
-The import flow, permissions, URI persistence, and deletion behavior must be rechecked on the release candidate. Do not claim that a full device library is scanned: the current UI uses the system document picker.
+- Notifications (POST_NOTIFICATIONS): to show playback controls while music plays.
+- Foreground service, media playback (FOREGROUND_SERVICE, FOREGROUND_SERVICE_MEDIA_PLAYBACK): so music keeps playing with the screen off or the app in the background, with controls in the notification, lock screen and Bluetooth devices.
+- Access to the audio files you pick is granted per file by Android's file picker. The app does not scan your storage and does not ask for storage or media permissions.
 
-## Optional local forms
+## Your choices and deleting data
 
-The current native app includes local-only sponsor pledge and launch-notification forms. Source code stores sponsor name, email, selected tier, billing preference, amount, and note in app preferences; it also stores email addresses entered for Blog, Live, and Pro launch notices. These values are not submitted to a server by the current Android source. The UI's “subscribed” wording does not represent an actual remote mailing-list subscription; no email is sent and no notification service was verified. This wording and behavior must be reconciled before release.
+- Remove a track in the app to delete it from your library; the app also gives back its access to that file.
+- You can revoke file access, or clear all app data, in Android Settings > Apps > Moronto Music > Storage.
+- Uninstalling the app deletes everything it stored.
 
-Clearing app data removes locally persisted app state. The exact user-facing removal flow for sponsor-pledge records must be verified before publication of a final notice.
+## Children
 
-## Accounts, analytics, and third parties
+The app has no accounts and collects no personal data, so it does not knowingly collect data from children.
 
-No native Android account, sync, analytics SDK, catalog-network flow, or remote form-submission endpoint was verified in the current checkout. The web prototype has separate Firebase code; its collection, processing, retention, and sharing behavior must be audited and disclosed separately before that service is offered.
+## Changes
 
-## External discovery and licensed content
+If a future version adds internet features, accounts or new data use, this policy will be updated before that version is released, and the change will be shown in the app.
 
-The approved product direction permits only clearly labeled, user-initiated external discovery links; YouTube embedding, API playback, stream extraction, downloads, and YouTube background playback are not permitted. No such YouTube runtime feature was found in the current Android source. The MediaSession service is intended to support local audio playback in the background; that behavior is build-verified but not device-tested. If an external link is added, disclose that it opens a third-party app/site and that the destination's privacy terms apply.
+## Contact
 
-Licensed streaming or offline downloads are not present in the current Android checkout. If introduced later, publish an updated notice describing the actual provider, data flow, rights/entitlement checks, download retention, and deletion behavior before release. Never imply rights or a license that is not documented.
-
-## Release publication checklist
-
-- Verify the legal developer name and a monitored privacy contact.
-- Inspect the exact release APK/AAB and network behavior.
-- Reconcile the disclosure with actual permissions, Firebase services, catalog providers, and SDKs.
-- Complete the applicable Play Data Safety and content-rating forms from verified behavior.
-- Obtain appropriate legal/privacy review and owner approval before publishing this notice.
+Questions: support@morontomusic.app

@@ -109,6 +109,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -3125,6 +3126,57 @@ private fun PrivacyScreen(
             shape = RoundedCornerShape(10.dp),
           ) {
             Text("Open Pidgin Guide & Support", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+          }
+        }
+      }
+    }
+    item { BundledPrivacyPolicyCard() }
+  }
+}
+
+/** The full privacy policy, bundled in assets so it reads offline (no URL needed). */
+@Composable
+private fun BundledPrivacyPolicyCard() {
+  val context = LocalContext.current
+  var expanded by rememberSaveable { mutableStateOf(false) }
+  val policy = remember {
+    runCatching { context.assets.open("privacy_policy.md").bufferedReader().use { it.readText() } }
+      .getOrElse { "Privacy policy unavailable." }
+  }
+  Surface(
+    shape = RoundedCornerShape(24.dp),
+    color = MornicaSlateCard,
+    border = BorderStroke(1.dp, MornicaSlateBorder),
+    modifier = Modifier.fillMaxWidth(),
+  ) {
+    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+      Surface(
+        onClick = { expanded = !expanded },
+        shape = RoundedCornerShape(12.dp),
+        color = MornicaSlateElevated,
+        border = BorderStroke(1.dp, MornicaSlateBorder),
+        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).semantics {
+          stateDescription = if (expanded) "Expanded" else "Collapsed"
+        },
+      ) {
+        Row(
+          modifier = Modifier.heightIn(min = 48.dp).padding(horizontal = 14.dp),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+          Text("Privacy policy", color = MornicaTextLight, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+          Text(if (expanded) "Hide" else "Read", color = MornicaEmerald, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+        }
+      }
+      if (expanded) {
+        policy.lines().forEach { line ->
+          when {
+            line.startsWith("# ") ->
+              Text(line.removePrefix("# "), color = MornicaEmerald, fontWeight = FontWeight.ExtraBold, fontSize = 16.sp)
+            line.startsWith("## ") ->
+              Text(line.removePrefix("## "), color = MornicaTextLight, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+            line.isBlank() -> Unit
+            else -> Text(line, color = MornicaTextMuted, fontSize = 13.sp)
           }
         }
       }
