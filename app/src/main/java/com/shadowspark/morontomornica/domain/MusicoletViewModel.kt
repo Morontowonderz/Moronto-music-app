@@ -20,6 +20,7 @@ import android.media.audiofx.Virtualizer
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
+import android.os.SystemClock
 import android.provider.MediaStore
 import android.provider.OpenableColumns
 import androidx.lifecycle.AndroidViewModel
@@ -56,6 +57,7 @@ import com.shadowspark.morontomornica.model.TrackSourceType
 import com.shadowspark.morontomornica.model.bundledOfflineTracks
 import com.shadowspark.morontomornica.playback.MornicaPlaybackDecks
 import com.shadowspark.morontomornica.playback.MediaSkipBridge
+import com.shadowspark.morontomornica.playback.PlaybackPolicies
 import com.shadowspark.morontomornica.playback.MornicaPlaybackService
 import com.shadowspark.morontomornica.playback.QueueSkipHandler
 import kotlin.math.pow
@@ -164,6 +166,7 @@ class MusicoletViewModel(application: Application) : AndroidViewModel(applicatio
   private var eqBoundSessionId: Int = 0
   private var sleepJob: Job? = null
   private var positionJob: Job? = null
+  private var lastQueueCheckpointMs = -1L
   private var crossfadeJob: Job? = null
   private var pendingStartPosMs: Long = 0L
   private var crossfadeTriggeredForTrack: Boolean = false
@@ -311,6 +314,11 @@ class MusicoletViewModel(application: Application) : AndroidViewModel(applicatio
               if (q.id == prev.activeQueueId) q.copy(positionMs = pos) else q
             },
           )
+        }
+        val nowMs = SystemClock.elapsedRealtime()
+        if (PlaybackPolicies.shouldCheckpointQueuePosition(nowMs, lastQueueCheckpointMs)) {
+          lastQueueCheckpointMs = nowMs
+          persistQueues()
         }
         val snapshot = _uiState.value
         if (!crossfadeTriggeredForTrack &&
