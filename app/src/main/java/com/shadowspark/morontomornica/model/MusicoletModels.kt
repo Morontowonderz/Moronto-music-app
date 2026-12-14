@@ -403,6 +403,15 @@ val EQ_PRESETS = listOf(
     bassBoostPercent = 50,
     freeTierAllowed = true,
   ),
+  // Afrobeats Punch (31 Hz..16 kHz): tight kick at 62-125 Hz, scooped 250-500 Hz mud, lifted
+  // 2-4 kHz snare/vocal presence and a little air. Less sub than Afrobeats Bass.
+  EqPreset(
+    id = "afrobeats-punch",
+    name = "Afrobeats Punch",
+    bandsDb = listOf(3, 5, 4, 0, -2, -1, 2, 4, 3, 2),
+    bassBoostPercent = 25,
+    freeTierAllowed = true,
+  ),
   EqPreset(
     id = "amapiano-log-drum",
     name = "Amapiano Log Drum",

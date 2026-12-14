@@ -14,6 +14,8 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -1899,6 +1901,7 @@ private fun NowPlayingFullDialog(
   }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun EqualizerDialog(
   state: MusicoletUiState,
@@ -1980,27 +1983,29 @@ private fun EqualizerDialog(
             )
           }
 
-          Row(
-            modifier = Modifier.horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+          // Every preset visible at once as 48dp chips (wraps instead of scrolling off-screen).
+          FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
           ) {
             EQ_PRESETS.forEach { preset ->
               val selected = eq.presetId == preset.id
               Surface(
                 onClick = { viewModel.applyEqPreset(preset.id, bypassGate = true) },
-                shape = RoundedCornerShape(8.dp),
+                shape = RoundedCornerShape(12.dp),
                 color = if (selected) MornicaEmerald else MornicaSlateCard,
                 border = if (selected) null else BorderStroke(1.dp, MornicaSlateBorder),
+                modifier = Modifier.heightIn(min = 48.dp),
               ) {
                 Row(
-                  modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                  modifier = Modifier.heightIn(min = 48.dp).padding(horizontal = 14.dp),
                   verticalAlignment = Alignment.CenterVertically,
                   horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                   Text(
                     preset.name,
-                    color = if (selected) Color(0xFF04130E) else MornicaTextMuted,
-                    fontSize = 11.sp,
+                    color = if (selected) Color(0xFF04130E) else MornicaTextLight,
+                    fontSize = 13.sp,
                     fontWeight = FontWeight.Bold,
                   )
                 }

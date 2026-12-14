@@ -112,7 +112,7 @@ class MusicoletEngineTest {
   fun clampEqualizerAndCrossfade_bounds10BandsAnd0To12Seconds() {
     assertEquals(10, EQ_BAND_LABELS.size)
     assertEquals(
-      listOf("Afrobeats Bass", "Amapiano Log Drum", "Gospel", "Highlife", "Flat"),
+      listOf("Afrobeats Bass", "Afrobeats Punch", "Amapiano Log Drum", "Gospel", "Highlife", "Flat"),
       EQ_PRESETS.map { it.name },
     )
 

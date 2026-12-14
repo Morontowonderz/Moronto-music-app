@@ -167,11 +167,22 @@ class MusicoletViewModel(application: Application) : AndroidViewModel(applicatio
   private val standbyPlayer: ExoPlayer
     get() = deckPlayers[1 - activeDeckIndex]
 
-  private var audioEq: Equalizer? = null
-  private var bassBoost: BassBoost? = null
-  private var virtualizer: Virtualizer? = null
-  private var loudnessEnhancer: LoudnessEnhancer? = null
-  private var eqBoundSessionId: Int = 0
+  // One effect chain per deck, keyed by that deck's audio session, so the EQ stays on both decks
+  // through a crossfade instead of moving from the outgoing deck to the incoming one.
+  private class DeckEffects(val sessionId: Int) {
+    val eq: Equalizer? = runCatching { Equalizer(0, sessionId) }.getOrNull()
+    val bassBoost: BassBoost? = runCatching { BassBoost(0, sessionId) }.getOrNull()
+    val virtualizer: Virtualizer? = runCatching { Virtualizer(0, sessionId) }.getOrNull()
+    val loudness: LoudnessEnhancer? = runCatching { LoudnessEnhancer(sessionId) }.getOrNull()
+
+    fun release() {
+      runCatching { eq?.release() }
+      runCatching { bassBoost?.release() }
+      runCatching { virtualizer?.release() }
+      runCatching { loudness?.release() }
+    }
+  }
+  private val deckEffects = arrayOfNulls<DeckEffects>(2)
   private var sleepJob: Job? = null
   private var positionJob: Job? = null
   private var lastQueueCheckpointMs = -1L
@@ -367,18 +378,13 @@ class MusicoletViewModel(application: Application) : AndroidViewModel(applicatio
   }
 
   private fun attachEqualizerIfReady() {
-    val sessionId = player.audioSessionId
-    if (sessionId == 0) return
-    if (sessionId != eqBoundSessionId) {
-      runCatching { audioEq?.release() }
-      runCatching { bassBoost?.release() }
-      runCatching { virtualizer?.release() }
-      runCatching { loudnessEnhancer?.release() }
-      audioEq = runCatching { Equalizer(0, sessionId) }.getOrNull()
-      bassBoost = runCatching { BassBoost(0, sessionId) }.getOrNull()
-      virtualizer = runCatching { Virtualizer(0, sessionId) }.getOrNull()
-      loudnessEnhancer = runCatching { LoudnessEnhancer(sessionId) }.getOrNull()
-      eqBoundSessionId = sessionId
+    deckPlayers.forEachIndexed { idx, deck ->
+      val sessionId = deck.audioSessionId
+      if (sessionId == 0) return@forEachIndexed
+      if (deckEffects[idx]?.sessionId != sessionId) {
+        deckEffects[idx]?.release()
+        deckEffects[idx] = DeckEffects(sessionId)
+      }
     }
     applyHardwareEqualizer(_uiState.value.equalizer)
   }
@@ -388,8 +394,12 @@ class MusicoletViewModel(application: Application) : AndroidViewModel(applicatio
     if (crossfadeJob?.isActive != true) {
       player.volume = baseDeckVolume(clamped)
     }
+    deckEffects.filterNotNull().forEach { fx -> applyEffects(fx, clamped) }
+  }
+
+  private fun applyEffects(fx: DeckEffects, clamped: EqualizerSettings) {
     runCatching {
-      audioEq?.let { eq ->
+      fx.eq?.let { eq ->
         eq.enabled = clamped.enabled
         val range = eq.bandLevelRange
         val minLevel = range[0].toInt()
@@ -411,17 +421,17 @@ class MusicoletViewModel(application: Application) : AndroidViewModel(applicatio
           eq.setBandLevel(i.toShort(), targetMb)
         }
       }
-      bassBoost?.let { bb ->
+      fx.bassBoost?.let { bb ->
         bb.enabled = clamped.enabled && clamped.bassBoostPercent > 0
         val strength = ((clamped.bassBoostPercent / 100f) * 1000f).toInt().toShort()
         bb.setStrength(strength)
       }
-      virtualizer?.let { virt ->
+      fx.virtualizer?.let { virt ->
         virt.enabled = clamped.enabled && clamped.virtualizerPercent > 0
         val strength = ((clamped.virtualizerPercent / 100f) * 1000f).toInt().toShort()
         virt.setStrength(strength)
       }
-      loudnessEnhancer?.let { le ->
+      fx.loudness?.let { le ->
         val boostMb = if (clamped.enabled && clamped.preampDb > 0) clamped.preampDb * 100 else 0
         le.setTargetGain(boostMb)
         le.enabled = boostMb > 0
@@ -1782,10 +1792,10 @@ class MusicoletViewModel(application: Application) : AndroidViewModel(applicatio
     }
     sleepJob?.cancel()
     persistQueues()
-    runCatching { audioEq?.release() }
-    runCatching { bassBoost?.release() }
-    runCatching { virtualizer?.release() }
-    runCatching { loudnessEnhancer?.release() }
+    deckEffects.forEachIndexed { idx, fx ->
+      fx?.release()
+      deckEffects[idx] = null
+    }
     playerListeners.forEach { (exo, listener) -> exo.removeListener(listener) }
     MediaSkipBridge.handler = null
     mediaControllerFuture?.let { MediaController.releaseFuture(it) }
