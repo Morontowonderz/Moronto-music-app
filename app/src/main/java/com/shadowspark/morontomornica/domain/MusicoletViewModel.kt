@@ -1588,7 +1588,7 @@ class MusicoletViewModel(application: Application) : AndroidViewModel(applicatio
     }
     runCatching { retriever.release() }
     return OfflineTrack(
-      id = "device-${uri.toString().hashCode()}",
+      id = MusicoletEngine.importTrackId(uri.toString()),
       title = title,
       artist = artist,
       album = album,

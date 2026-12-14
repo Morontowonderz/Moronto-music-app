@@ -414,15 +414,30 @@ object MusicoletEngine {
   fun dedupeImportedTracks(existing: List<OfflineTrack>, incoming: List<OfflineTrack>): List<OfflineTrack> {
     val seenIds = existing.map { it.id }.toMutableSet()
     val seenKeys = existing.mapNotNull { it.contentKey }.toMutableSet()
+    // URI too: tracks imported before the SHA-256 ids keep their old hashCode id, so the same file
+    // re-imported now gets a different id and must still be recognised.
+    val seenUris = existing.map { it.uri }.toMutableSet()
     return incoming.filter { track ->
       val key = track.contentKey
-      val duplicate = track.id in seenIds || (key != null && key in seenKeys)
+      val duplicate = track.id in seenIds || track.uri in seenUris || (key != null && key in seenKeys)
       if (!duplicate) {
         seenIds += track.id
+        seenUris += track.uri
         if (key != null) seenKeys += key
       }
       !duplicate
     }
+  }
+
+  /**
+   * Id for a newly imported file: "device-" + the first 24 hex chars (96 bits) of SHA-256(uri).
+   * Replaces the 32-bit String.hashCode id, whose collisions could silently drop a different file as
+   * "already in library". Existing tracks keep their stored ids (no migration), and the two formats
+   * cannot clash: legacy ids are at most 11 characters after the prefix, new ones are always 24.
+   */
+  fun importTrackId(uri: String): String {
+    val digest = java.security.MessageDigest.getInstance("SHA-256").digest(uri.toByteArray(Charsets.UTF_8))
+    return "device-" + digest.take(12).joinToString("") { "%02x".format(it) }
   }
 
   fun sanitizeTagText(raw: String?): String? {

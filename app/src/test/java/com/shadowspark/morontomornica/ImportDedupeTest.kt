@@ -5,6 +5,7 @@ import com.shadowspark.morontomornica.model.OfflineTrack
 import com.shadowspark.morontomornica.model.TrackSourceType
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ImportDedupeTest {
@@ -43,5 +44,27 @@ class ImportDedupeTest {
     )
     val kept = MusicoletEngine.dedupeImportedTracks(existing, incoming)
     assertEquals(listOf("device-3", "device-5"), kept.map { it.id })
+  }
+
+  @Test
+  fun importTrackId_isStableSha256AndCannotClashWithLegacyIds() {
+    val uri = "content://com.android.providers.media.documents/document/audio%3A42"
+    val id = MusicoletEngine.importTrackId(uri)
+    assertEquals(id, MusicoletEngine.importTrackId(uri))
+    assertTrue(id.matches(Regex("device-[0-9a-f]{24}")))
+    val legacy = "device-" + uri.hashCode()
+    assertTrue(legacy.length < id.length)
+    assertTrue(id != MusicoletEngine.importTrackId(uri + "x"))
+  }
+
+  @Test
+  fun reimportOfLegacyTrack_isStillDeduped_byUri() {
+    val uri = "content://docs/audio/7"
+    val legacy = OfflineTrack(
+      id = "device-" + uri.hashCode(), title = "Song", artist = "A", album = "B", folderName = "Device Audio",
+      durationMs = 1_000L, uri = uri, releaseYear = 2026, sourceType = TrackSourceType.DEVICE,
+    )
+    val reimport = legacy.copy(id = MusicoletEngine.importTrackId(uri))
+    assertTrue(MusicoletEngine.dedupeImportedTracks(listOf(legacy), listOf(reimport)).isEmpty())
   }
 }
