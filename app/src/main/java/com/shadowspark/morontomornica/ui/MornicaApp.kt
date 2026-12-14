@@ -845,6 +845,39 @@ private fun TracksScreen(
     contentPadding = PaddingValues(bottom = 16.dp),
     verticalArrangement = Arrangement.spacedBy(10.dp),
   ) {
+    if (state.importingFileCount > 0) {
+      item {
+        // Static (no spinner) so it also respects reduced-motion settings.
+        Surface(
+          shape = RoundedCornerShape(24.dp),
+          color = MornicaSlateElevated,
+          border = BorderStroke(1.dp, MornicaCyan),
+          modifier = Modifier.fillMaxWidth(),
+        ) {
+          Row(
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+          ) {
+            Icon(Icons.Rounded.MusicNote, contentDescription = null, tint = MornicaCyan)
+            Column {
+              Text(
+                text = "Importing " + state.importingFileCount + " file(s)…",
+                color = MornicaTextLight,
+                fontWeight = FontWeight.Bold,
+                fontSize = 14.sp,
+              )
+              Text(
+                text = "Reading titles and durations on your phone. You fit keep using the app.",
+                color = MornicaTextMuted,
+                fontSize = 12.sp,
+              )
+            }
+          }
+        }
+      }
+    }
+
     val activeTrack = state.activeTrack
     if (activeTrack != null) {
       item {

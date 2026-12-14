@@ -61,6 +61,7 @@ import com.shadowspark.morontomornica.playback.PlaybackPolicies
 import com.shadowspark.morontomornica.playback.MornicaPlaybackService
 import com.shadowspark.morontomornica.playback.QueueSkipHandler
 import kotlin.math.pow
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -68,6 +69,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -76,6 +78,7 @@ data class MusicoletUiState(
   val searchQuery: String = "",
   val sortOption: SortOption = SortOption.TITLE,
   val tracks: List<OfflineTrack> = emptyList(),
+  val importingFileCount: Int = 0,
   val queues: List<PlaybackQueue> = DEFAULT_QUEUES,
   val activeQueueId: String = DEFAULT_QUEUES.first().id,
   val playlists: List<CustomPlaylist> = DEFAULT_PLAYLISTS,
@@ -1404,17 +1407,30 @@ class MusicoletViewModel(application: Application) : AndroidViewModel(applicatio
   fun importAudioUris(uris: List<Uri>) {
     if (uris.isEmpty()) return
     val app = getApplication<Application>()
-    val imported = mutableListOf<OfflineTrack>()
-    for (uri in uris) {
-      runCatching {
-        app.contentResolver.takePersistableUriPermission(
-          uri,
-          Intent.FLAG_GRANT_READ_URI_PERMISSION,
-        )
+    _uiState.update { it.copy(importingFileCount = it.importingFileCount + uris.size) }
+    viewModelScope.launch {
+      // Metadata extraction (MediaMetadataRetriever) can take hundreds of ms per file; keep it off
+      // the main thread so a large import cannot freeze the UI or trigger an ANR.
+      val imported = try {
+        withContext(Dispatchers.IO) {
+          uris.map { uri ->
+            runCatching {
+              app.contentResolver.takePersistableUriPermission(
+                uri,
+                Intent.FLAG_GRANT_READ_URI_PERMISSION,
+              )
+            }
+            readMetadataForUri(app, uri)
+          }
+        }
+      } finally {
+        _uiState.update { it.copy(importingFileCount = (it.importingFileCount - uris.size).coerceAtLeast(0)) }
       }
-      val track = readMetadataForUri(app, uri)
-      imported += track
+      applyImportedTracks(imported)
     }
+  }
+
+  private fun applyImportedTracks(imported: List<OfflineTrack>) {
     val existingIds = _uiState.value.tracks.map { it.id }.toSet()
     val deduped = imported.filter { it.id !in existingIds }
     if (deduped.isEmpty()) {
