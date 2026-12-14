@@ -1639,12 +1639,12 @@ private fun MiniPlayerBar(
             overflow = TextOverflow.Ellipsis,
           )
         }
-        IconButton(onClick = onPrevious) {
+        IconButton(onClick = onPrevious, modifier = Modifier.size(48.dp)) {
           Icon(Icons.Rounded.SkipPrevious, contentDescription = "Previous track", tint = MornicaTextLight)
         }
         Box(
           modifier = Modifier
-            .size(42.dp)
+            .size(48.dp)
             .clip(CircleShape)
             .background(Brush.horizontalGradient(listOf(MornicaAmberStart, MornicaAmberEnd)))
             .clickable(role = Role.Button) { onTogglePlayPause() },
@@ -1656,7 +1656,7 @@ private fun MiniPlayerBar(
             tint = Color(0xFF0B101B),
           )
         }
-        IconButton(onClick = onNext) {
+        IconButton(onClick = onNext, modifier = Modifier.size(48.dp)) {
           Icon(Icons.Rounded.SkipNext, contentDescription = "Next track", tint = MornicaTextLight)
         }
       }
