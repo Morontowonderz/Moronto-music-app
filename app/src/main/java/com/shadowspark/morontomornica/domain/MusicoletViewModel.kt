@@ -167,6 +167,7 @@ class MusicoletViewModel(application: Application) : AndroidViewModel(applicatio
   }
   private val deckPlayers: List<ExoPlayer> = playbackDecks.players
   private val playerListeners = mutableListOf<Pair<ExoPlayer, Player.Listener>>()
+  private var consecutivePlayFailures = 0
   private var activeDeckIndex: Int
     get() = playbackDecks.activeDeckIndex
     set(value) = playbackDecks.setActiveDeck(value)
@@ -279,6 +280,7 @@ class MusicoletViewModel(application: Application) : AndroidViewModel(applicatio
             if (deckIdx != activeDeckIndex) return
             _uiState.update { it.copy(isPlaying = isPlaying) }
             if (isPlaying) {
+              consecutivePlayFailures = 0
               attachEqualizerIfReady()
               startPositionLoop()
             } else {
@@ -313,12 +315,7 @@ class MusicoletViewModel(application: Application) : AndroidViewModel(applicatio
 
           override fun onPlayerError(error: PlaybackException) {
             if (deckIdx != activeDeckIndex) return
-            _uiState.update {
-              it.copy(
-                isPlaying = false,
-                statusMessage = "Unable to decode local audio file.",
-              )
-            }
+            handlePlaybackFailure(error)
           }
         }
       playerListeners += exo to listener
@@ -1089,6 +1086,25 @@ class MusicoletViewModel(application: Application) : AndroidViewModel(applicatio
       )
     }
     persistQueues()
+  }
+
+  private fun handlePlaybackFailure(error: PlaybackException) {
+    val state = _uiState.value
+    val decision = PlaybackPolicies.onPlaybackFailure(
+      previousConsecutiveFailures = consecutivePlayFailures,
+      queueSize = state.activeQueue.trackIds.size,
+    )
+    consecutivePlayFailures = if (decision.skipToNext) decision.consecutiveFailures else 0
+    Log.w(
+      "MornicaPlayback",
+      "Playback failed for '" + (state.activeTrack?.title ?: "?") + "' (" + error.errorCodeName +
+        "), failures in a row=" + decision.consecutiveFailures + ", skip=" + decision.skipToNext,
+      error,
+    )
+    _uiState.update { it.copy(isPlaying = false) }
+    if (decision.skipToNext) skipNext(isAutoAdvance = true)
+    // Set after skipNext so an end-of-queue notice cannot hide the failure.
+    _uiState.update { it.copy(statusMessage = decision.message) }
   }
 
   fun skipNext(isAutoAdvance: Boolean = false) {

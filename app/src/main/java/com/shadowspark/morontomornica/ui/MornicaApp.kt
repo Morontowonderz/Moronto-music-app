@@ -226,7 +226,8 @@ fun MornicaApp(viewModel: MusicoletViewModel) {
                 text = state.statusMessage!!,
                 color = MornicaAmberStart,
                 fontSize = 12.sp,
-                modifier = Modifier.weight(1f),
+                // Announced by TalkBack (playback failures, imports, sleep timer) without stealing focus.
+                modifier = Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite },
               )
               IconButton(
                 onClick = { viewModel.dismissStatus() },

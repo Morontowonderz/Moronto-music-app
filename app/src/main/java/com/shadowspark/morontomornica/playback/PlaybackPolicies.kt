@@ -32,4 +32,28 @@ object PlaybackPolicies {
     lastCheckpointMs: Long,
     intervalMs: Long = QUEUE_CHECKPOINT_INTERVAL_MS,
   ): Boolean = lastCheckpointMs < 0L || nowMs < lastCheckpointMs || nowMs - lastCheckpointMs >= intervalMs
+
+  /** After this many tracks fail in a row, stop instead of skipping (every file may be unreadable). */
+  const val MAX_CONSECUTIVE_PLAY_FAILURES = 3
+
+  data class PlaybackFailureDecision(val consecutiveFailures: Int, val skipToNext: Boolean, val message: String)
+
+  /**
+   * A track failed to play. Skip to the next one while there is one and we have not hit the
+   * consecutive-failure limit; otherwise stop. Never silent: always returns a message.
+   */
+  fun onPlaybackFailure(
+    previousConsecutiveFailures: Int,
+    queueSize: Int,
+    maxConsecutive: Int = MAX_CONSECUTIVE_PLAY_FAILURES,
+  ): PlaybackFailureDecision {
+    val failures = previousConsecutiveFailures.coerceAtLeast(0) + 1
+    val canSkip = queueSize > 1 && failures < maxConsecutive
+    val message = when {
+      canSkip -> "Can't play this file. Skipping to the next track."
+      failures >= maxConsecutive -> "Can't play these files. Stopped after " + failures + " tracks failed in a row."
+      else -> "Can't play this file."
+    }
+    return PlaybackFailureDecision(failures, canSkip, message)
+  }
 }
