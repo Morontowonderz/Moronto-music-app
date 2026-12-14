@@ -205,7 +205,16 @@ class MusicoletViewModel(application: Application) : AndroidViewModel(applicatio
   init {
     observeSleepTimer()
     loadTagOverrides()
-    val importedTracks = loadImportedTracks()
+    val storedImports = loadImportedTracks()
+    val persistedReadUris = runCatching {
+      application.contentResolver.persistedUriPermissions
+        .filter { it.isReadPermission }
+        .map { it.uri.toString() }
+        .toSet()
+    }.getOrElse { emptySet() }
+    val staleIds = UriGrantPolicy.staleTrackIds(storedImports.map { it.id to it.uri }, persistedReadUris)
+    val importedTracks = storedImports.filterNot { it.id in staleIds }
+    if (staleIds.isNotEmpty()) saveImportedTracks(importedTracks)
     // Older installs may still reference the removed bundled demo tracks (or other missing tracks)
     // in queues, playlists and favourites; drop those references before anything uses them.
     val pruned = MusicoletEngine.pruneMissingTrackRefs(
@@ -276,6 +285,14 @@ class MusicoletViewModel(application: Application) : AndroidViewModel(applicatio
         hasDismissedOrRated = ratingDone,
         isRatingPromptOpen = MusicoletEngine.shouldShowRatingPrompt(sessionCount, ratingDone),
       )
+    if (staleIds.isNotEmpty()) {
+      _uiState.update {
+        it.copy(
+          importError = "${staleIds.size} imported file(s) were removed because access to them was revoked. " +
+            "Import them again to play them.",
+        )
+      }
+    }
     if (pruned.changed) {
       persistQueues()
       savePlaylists(savedPlaylists)
@@ -1432,6 +1449,16 @@ class MusicoletViewModel(application: Application) : AndroidViewModel(applicatio
     val wasActive = _uiState.value.activeTrack?.id == trackId
     if (wasActive) player.pause()
 
+    val remainingUris = _uiState.value.tracks.filterNot { it.id == trackId }.map { it.uri }
+    if (UriGrantPolicy.shouldReleaseGrant(target.uri, remainingUris)) {
+      runCatching {
+        getApplication<Application>().contentResolver.releasePersistableUriPermission(
+          Uri.parse(target.uri),
+          Intent.FLAG_GRANT_READ_URI_PERMISSION,
+        )
+      }.onFailure { Log.w("MornicaImport", "No persisted grant to release for removed track", it) }
+    }
+
     _uiState.update { prev ->
       val nextTracks = prev.tracks.filterNot { it.id == trackId }
       saveImportedTracks(nextTracks.filter { it.sourceType == TrackSourceType.DEVICE })
@@ -1469,14 +1496,19 @@ class MusicoletViewModel(application: Application) : AndroidViewModel(applicatio
     viewModelScope.launch {
       // Metadata extraction (MediaMetadataRetriever) can take hundreds of ms per file; keep it off
       // the main thread so a large import cannot freeze the UI or trigger an ANR.
+      var grantFailures = 0
       val imported = try {
         withContext(Dispatchers.IO) {
           uris.map { uri ->
-            runCatching {
+            val grant = runCatching {
               app.contentResolver.takePersistableUriPermission(
                 uri,
                 Intent.FLAG_GRANT_READ_URI_PERMISSION,
               )
+            }
+            grant.exceptionOrNull()?.let {
+              Log.w("MornicaImport", "Could not persist read access for an imported file", it)
+              grantFailures += 1
             }
             readMetadataForUri(app, uri)
           }
@@ -1491,6 +1523,13 @@ class MusicoletViewModel(application: Application) : AndroidViewModel(applicatio
         _uiState.update { it.copy(importingFileCount = (it.importingFileCount - uris.size).coerceAtLeast(0)) }
       }
       if (imported != null) applyImportedTracks(imported)
+      if (grantFailures > 0) {
+        // Not swallowed: these files play now but lose access after a restart (pruned on next launch).
+        reportImportError(
+          "Couldn't keep access to $grantFailures file(s). They play for now but will be removed after a " +
+            "restart. Re-import them, or remove some old imports first.",
+        )
+      }
     }
   }
 
