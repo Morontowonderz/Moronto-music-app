@@ -117,7 +117,12 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -2209,48 +2214,105 @@ private fun EqualizerDialog(
   )
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun SleepTimerDialog(
   state: MusicoletUiState,
   viewModel: MusicoletViewModel,
 ) {
+  val context = LocalContext.current
+  val debuggable = remember {
+    (context.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0
+  }
+  val presets = if (debuggable) listOf(1, 15, 30, 45, 60) else listOf(15, 30, 45, 60)
+  val active = state.sleepTimerMinutes != null || state.sleepTimerEndOfTrack
   AlertDialog(
     onDismissRequest = { viewModel.setSleepTimerDialogOpen(false) },
-    containerColor = MornicaSlateHeader,
+    containerColor = MornicaSlateCard,
+    shape = RoundedCornerShape(24.dp),
     title = { Text("Sleep Timer", color = MornicaTextLight, fontWeight = FontWeight.Bold) },
     text = {
-      Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+      Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        val remaining = state.sleepTimerRemainingSec
+        val statusText = when {
+          state.sleepTimerEndOfTrack && remaining != null ->
+            "Fades out and pauses at the end of this track (" + formatSleepRemaining(remaining) + " left)."
+          state.sleepTimerEndOfTrack -> "Fades out and pauses at the end of this track."
+          remaining != null -> "Fading out and pausing in " + formatSleepRemaining(remaining) + "."
+          else -> "Fade out gently, then pause offline playback after:"
+        }
         Text(
-          text = "Pause offline playback automatically after:",
-          color = MornicaTextMuted,
-          fontSize = 12.sp,
+          text = statusText,
+          color = if (active) MornicaTextLight else MornicaTextMuted,
+          fontSize = 13.sp,
+          style = TextStyle(fontFeatureSettings = "tnum"),
+          modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
         )
-        listOf(5, 15, 30, 45, 60).forEach { mins ->
-          val active = state.sleepTimerMinutes == mins
-          OutlinedButton(
-            onClick = { viewModel.setSleepTimer(mins) },
-            border = BorderStroke(1.dp, if (active) MornicaAmberStart else MornicaSlateBorder),
-            modifier = Modifier.fillMaxWidth(),
-          ) {
-            Text("$mins minutes", color = if (active) MornicaAmberStart else MornicaTextLight, fontWeight = FontWeight.Bold)
+        FlowRow(
+          horizontalArrangement = Arrangement.spacedBy(8.dp),
+          verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+          presets.forEach { mins ->
+            SleepTimerChip(
+              label = if (mins == 1) "1 min (debug)" else "$mins min",
+              selected = state.sleepTimerMinutes == mins,
+              onClick = { viewModel.setSleepTimer(mins) },
+            )
           }
+          SleepTimerChip(
+            label = "End of track",
+            selected = state.sleepTimerEndOfTrack,
+            onClick = { viewModel.setSleepTimerEndOfTrack() },
+          )
         }
       }
     },
     confirmButton = {
-      TextButton(onClick = {
-        viewModel.setSleepTimer(null)
-        viewModel.setSleepTimerDialogOpen(false)
-      }) {
-        Text("Turn Off", color = MornicaDangerRed)
+      if (active) {
+        TextButton(
+          onClick = {
+            viewModel.setSleepTimer(null)
+            viewModel.setSleepTimerDialogOpen(false)
+          },
+          modifier = Modifier.heightIn(min = 48.dp),
+        ) {
+          Text("Cancel timer", color = MornicaDangerRed, fontWeight = FontWeight.Bold)
+        }
       }
     },
     dismissButton = {
-      TextButton(onClick = { viewModel.setSleepTimerDialogOpen(false) }) {
+      TextButton(onClick = { viewModel.setSleepTimerDialogOpen(false) }, modifier = Modifier.heightIn(min = 48.dp)) {
         Text("Close", color = MornicaTextMuted)
       }
     },
   )
+}
+
+@Composable
+private fun SleepTimerChip(label: String, selected: Boolean, onClick: () -> Unit) {
+  Surface(
+    onClick = onClick,
+    shape = RoundedCornerShape(12.dp),
+    color = if (selected) MornicaEmerald else MornicaSlateElevated,
+    border = if (selected) null else BorderStroke(1.dp, MornicaSlateBorder),
+    modifier = Modifier.heightIn(min = 48.dp).semantics { this.selected = selected },
+  ) {
+    Box(modifier = Modifier.heightIn(min = 48.dp).padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
+      Text(
+        label,
+        color = if (selected) Color(0xFF04130E) else MornicaTextLight,
+        fontSize = 13.sp,
+        fontWeight = FontWeight.Bold,
+      )
+    }
+  }
+}
+
+private fun formatSleepRemaining(totalSec: Int): String {
+  val h = totalSec / 3600
+  val m = (totalSec % 3600) / 60
+  val s = totalSec % 60
+  return if (h > 0) "%d:%02d:%02d".format(h, m, s) else "%d:%02d".format(m, s)
 }
 
 @Composable

@@ -93,6 +93,7 @@ data class MusicoletUiState(
   val crossfade: CrossfadeSettings = CrossfadeSettings(),
   val sleepTimerMinutes: Int? = null,
   val sleepTimerRemainingSec: Int? = null,
+  val sleepTimerEndOfTrack: Boolean = false,
   val isNowPlayingOpen: Boolean = false,
   val nowPlayingTab: Int = 0, // 0=Player, 1=Lyrics, 2=Queue
   val isEqDialogOpen: Boolean = false,
@@ -156,6 +157,10 @@ class MusicoletViewModel(application: Application) : AndroidViewModel(applicatio
     playbackDecks.focus.onDuckFactorChanged = {
       if (crossfadeJob?.isActive != true) player.volume = baseDeckVolume()
     }
+    // The sleep-timer fade is another multiplier on the same base volume.
+    playbackDecks.sleepTimer.onGainChanged = {
+      if (crossfadeJob?.isActive != true) player.volume = baseDeckVolume()
+    }
   }
   private val deckPlayers: List<ExoPlayer> = playbackDecks.players
   private val playerListeners = mutableListOf<Pair<ExoPlayer, Player.Listener>>()
@@ -183,7 +188,6 @@ class MusicoletViewModel(application: Application) : AndroidViewModel(applicatio
     }
   }
   private val deckEffects = arrayOfNulls<DeckEffects>(2)
-  private var sleepJob: Job? = null
   private var positionJob: Job? = null
   private var lastQueueCheckpointMs = -1L
   private var crossfadeJob: Job? = null
@@ -196,6 +200,7 @@ class MusicoletViewModel(application: Application) : AndroidViewModel(applicatio
   val uiState: StateFlow<MusicoletUiState> = _uiState.asStateFlow()
 
   init {
+    observeSleepTimer()
     loadTagOverrides()
     val savedQueues = loadQueues().ifEmpty { DEFAULT_QUEUES }
     val savedActiveId = prefs.getString("active_queue_id", savedQueues.first().id)
@@ -372,7 +377,7 @@ class MusicoletViewModel(application: Application) : AndroidViewModel(applicatio
 
   private fun baseDeckVolume(settings: EqualizerSettings = _uiState.value.equalizer): Float {
     // The focus duck multiplier sits on top of the EQ preamp (and of the crossfade gains applied by callers).
-    val duck = playbackDecks.focus.duckFactor
+    val duck = playbackDecks.focus.duckFactor * playbackDecks.sleepTimer.gain
     if (!settings.enabled || settings.preampDb >= 0) return 1.0f * duck
     return 10.0.pow(settings.preampDb.coerceIn(-12, 0) / 20.0).toFloat().coerceIn(0.25f, 1.0f) * duck
   }
@@ -1346,44 +1351,38 @@ class MusicoletViewModel(application: Application) : AndroidViewModel(applicatio
   }
 
   fun setSleepTimer(minutes: Int?) {
-    sleepJob?.cancel()
-    sleepJob = null
     if (minutes == null || minutes <= 0) {
-      _uiState.update {
-        it.copy(
-          sleepTimerMinutes = null,
-          sleepTimerRemainingSec = null,
-          statusMessage = "Sleep timer cleared.",
-        )
-      }
+      playbackDecks.sleepTimer.cancel()
+      _uiState.update { it.copy(statusMessage = "Sleep timer cleared.") }
       return
     }
-    val totalSec = minutes * 60
+    playbackDecks.sleepTimer.startCountdown(minutes)
     _uiState.update {
-      it.copy(
-        sleepTimerMinutes = minutes,
-        sleepTimerRemainingSec = totalSec,
-        isSleepTimerDialogOpen = false,
-        statusMessage = "Sleep timer set for $minutes min.",
-      )
+      it.copy(isSleepTimerDialogOpen = false, statusMessage = "Sleep timer set for $minutes min.")
     }
-    sleepJob = viewModelScope.launch {
-      var remaining = totalSec
-      while (remaining > 0) {
-        delay(1_000L)
-        remaining -= 1
-        if (remaining <= 0) {
-          player.pause()
-          _uiState.update {
-            it.copy(
-              sleepTimerMinutes = null,
-              sleepTimerRemainingSec = null,
-              statusMessage = "Sleep timer ended — playback paused.",
-            )
-          }
-          break
+  }
+
+  fun setSleepTimerEndOfTrack() {
+    playbackDecks.sleepTimer.startEndOfTrack()
+    _uiState.update {
+      it.copy(isSleepTimerDialogOpen = false, statusMessage = "Sleep timer: pausing at the end of this track.")
+    }
+  }
+
+  private fun observeSleepTimer() {
+    viewModelScope.launch {
+      var lastFired = playbackDecks.sleepTimer.state.value.firedCount
+      playbackDecks.sleepTimer.state.collect { s ->
+        val fired = s.firedCount != lastFired
+        lastFired = s.firedCount
+        _uiState.update {
+          it.copy(
+            sleepTimerMinutes = s.presetMinutes,
+            sleepTimerEndOfTrack = s.endOfTrack,
+            sleepTimerRemainingSec = if (s.active) s.remainingSec ?: it.sleepTimerRemainingSec.takeIf { s.endOfTrack } else null,
+            statusMessage = if (fired) "Sleep timer ended — playback paused." else it.statusMessage,
+          )
         }
-        _uiState.update { it.copy(sleepTimerRemainingSec = remaining) }
       }
     }
   }
@@ -1790,7 +1789,7 @@ class MusicoletViewModel(application: Application) : AndroidViewModel(applicatio
       standbyPlayer.pause()
       player.volume = baseDeckVolume()
     }
-    sleepJob?.cancel()
+    playbackDecks.sleepTimer.onGainChanged = null
     persistQueues()
     deckEffects.forEachIndexed { idx, fx ->
       fx?.release()

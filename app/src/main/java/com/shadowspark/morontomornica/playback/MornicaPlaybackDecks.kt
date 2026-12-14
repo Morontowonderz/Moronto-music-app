@@ -31,6 +31,9 @@ class MornicaPlaybackDecks private constructor(context: Context) {
   /** The single audio focus owner for both decks; lives as long as the decks, with or without an Activity. */
   val focus = MornicaAudioFocus(context, players) { activePlayer }
 
+  /** Sleep timer lives here (not in the Activity/ViewModel) so it survives backgrounding. */
+  val sleepTimer = MornicaSleepTimer(players, { activePlayer })
+
   private var ownerCount = 0
   private var mediaSession: MediaSession? = null
 
@@ -70,6 +73,7 @@ class MornicaPlaybackDecks private constructor(context: Context) {
       }
     }
     if (shouldRelease) {
+      sleepTimer.release()
       focus.release()
       players.forEach(ExoPlayer::release)
     }
