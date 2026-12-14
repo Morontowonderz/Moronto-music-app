@@ -23,6 +23,7 @@ import android.os.Environment
 import android.os.SystemClock
 import android.provider.MediaStore
 import android.provider.OpenableColumns
+import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.media3.common.MediaItem
@@ -61,6 +62,7 @@ import com.shadowspark.morontomornica.playback.PlaybackPolicies
 import com.shadowspark.morontomornica.playback.MornicaPlaybackService
 import com.shadowspark.morontomornica.playback.QueueSkipHandler
 import kotlin.math.pow
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -79,6 +81,7 @@ data class MusicoletUiState(
   val sortOption: SortOption = SortOption.TITLE,
   val tracks: List<OfflineTrack> = emptyList(),
   val importingFileCount: Int = 0,
+  val importError: String? = null,
   val queues: List<PlaybackQueue> = DEFAULT_QUEUES,
   val activeQueueId: String = DEFAULT_QUEUES.first().id,
   val playlists: List<CustomPlaylist> = DEFAULT_PLAYLISTS,
@@ -1426,7 +1429,7 @@ class MusicoletViewModel(application: Application) : AndroidViewModel(applicatio
   fun importAudioUris(uris: List<Uri>) {
     if (uris.isEmpty()) return
     val app = getApplication<Application>()
-    _uiState.update { it.copy(importingFileCount = it.importingFileCount + uris.size) }
+    _uiState.update { it.copy(importingFileCount = it.importingFileCount + uris.size, importError = null) }
     viewModelScope.launch {
       // Metadata extraction (MediaMetadataRetriever) can take hundreds of ms per file; keep it off
       // the main thread so a large import cannot freeze the UI or trigger an ANR.
@@ -1442,11 +1445,25 @@ class MusicoletViewModel(application: Application) : AndroidViewModel(applicatio
             readMetadataForUri(app, uri)
           }
         }
+      } catch (e: CancellationException) {
+        throw e
+      } catch (e: Exception) {
+        Log.w("MornicaImport", "Import of " + uris.size + " file(s) failed", e)
+        reportImportError("Couldn't read the selected files. Try again or pick different files.")
+        null
       } finally {
         _uiState.update { it.copy(importingFileCount = (it.importingFileCount - uris.size).coerceAtLeast(0)) }
       }
-      applyImportedTracks(imported)
+      if (imported != null) applyImportedTracks(imported)
     }
+  }
+
+  fun reportImportError(message: String) {
+    _uiState.update { it.copy(importError = message) }
+  }
+
+  fun dismissImportError() {
+    _uiState.update { it.copy(importError = null) }
   }
 
   private fun applyImportedTracks(imported: List<OfflineTrack>) {

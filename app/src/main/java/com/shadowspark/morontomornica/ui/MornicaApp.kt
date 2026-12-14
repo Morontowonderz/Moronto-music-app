@@ -171,6 +171,15 @@ fun MornicaApp(viewModel: MusicoletViewModel) {
       }
     }
 
+  // Import is Storage Access Framework only (no runtime media permission, no MediaStore scan).
+  val openAudioPicker: () -> Unit = {
+    try {
+      audioPicker.launch(AUDIO_IMPORT_MIME_TYPES)
+    } catch (e: android.content.ActivityNotFoundException) {
+      viewModel.reportImportError("No file picker found on this phone, so music can't be added right now.")
+    }
+  }
+
   val filteredTracks = remember(state.tracks, state.searchQuery, state.sortOption) {
     MusicoletEngine.filterAndSortTracks(state.tracks, state.searchQuery, state.sortOption)
   }
@@ -202,7 +211,7 @@ fun MornicaApp(viewModel: MusicoletViewModel) {
             onOpenTimer = { viewModel.setSleepTimerDialogOpen(true) },
             onOpenUpgrade = { viewModel.selectTab(LibraryViewTab.UPGRADE) },
             onSelectLanguage = { viewModel.setLanguage(it) },
-            onImportAudio = { audioPicker.launch(AUDIO_IMPORT_MIME_TYPES) },
+            onImportAudio = openAudioPicker,
           )
           if (state.statusMessage != null) {
             Row(
@@ -273,7 +282,7 @@ fun MornicaApp(viewModel: MusicoletViewModel) {
             state = state,
             strings = strings,
             viewModel = viewModel,
-            onImportAudio = { audioPicker.launch(AUDIO_IMPORT_MIME_TYPES) },
+            onImportAudio = openAudioPicker,
           )
           LibraryViewTab.QUEUES -> QueuesScreen(state = state, viewModel = viewModel)
           LibraryViewTab.PLAYLISTS -> PlaylistsScreen(
@@ -304,7 +313,7 @@ fun MornicaApp(viewModel: MusicoletViewModel) {
           LibraryViewTab.STORAGE -> StorageScreen(
             state = state,
             viewModel = viewModel,
-            onImportAudio = { audioPicker.launch(AUDIO_IMPORT_MIME_TYPES) },
+            onImportAudio = openAudioPicker,
           )
           LibraryViewTab.GUIDE -> GuideScreen(strings = strings, viewModel = viewModel)
           LibraryViewTab.SPONSOR -> SponsorScreen(state = state, viewModel = viewModel)
@@ -334,7 +343,7 @@ fun MornicaApp(viewModel: MusicoletViewModel) {
     if (!state.showSplash && !state.hasCompletedOnboarding) {
       OnboardingScreen(
         state = state,
-        onImportAudio = { audioPicker.launch(AUDIO_IMPORT_MIME_TYPES) },
+        onImportAudio = openAudioPicker,
         onPickEqPreset = { presetId -> viewModel.applyEqPreset(presetId, bypassGate = true) },
         onFinish = { viewModel.completeOnboarding() },
       )
@@ -868,7 +877,7 @@ private fun TracksScreen(
           shape = RoundedCornerShape(24.dp),
           color = MornicaSlateElevated,
           border = BorderStroke(1.dp, MornicaCyan),
-          modifier = Modifier.fillMaxWidth(),
+          modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
         ) {
           Row(
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
@@ -891,6 +900,20 @@ private fun TracksScreen(
             }
           }
         }
+      }
+    }
+
+    val importError = state.importError
+    if (importError != null) {
+      item {
+        ImportErrorCard(
+          message = importError,
+          onRetry = {
+            viewModel.dismissImportError()
+            onImportAudio()
+          },
+          onDismiss = { viewModel.dismissImportError() },
+        )
       }
     }
 
@@ -1093,6 +1116,34 @@ private fun TracksScreen(
 }
 
 @Composable
+private fun ImportErrorCard(message: String, onRetry: () -> Unit, onDismiss: () -> Unit) {
+  Surface(
+    shape = RoundedCornerShape(24.dp),
+    color = MornicaSlateCard,
+    border = BorderStroke(1.dp, MornicaDangerRed),
+    modifier = Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite },
+  ) {
+    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+      Text("Import problem", color = MornicaDangerRed, fontWeight = FontWeight.ExtraBold, fontSize = 15.sp)
+      Text(message, color = MornicaTextLight, fontSize = 13.sp)
+      Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedButton(
+          onClick = onRetry,
+          border = BorderStroke(1.dp, MornicaEmerald),
+          shape = RoundedCornerShape(12.dp),
+          modifier = Modifier.heightIn(min = 48.dp),
+        ) {
+          Text("Try again", color = MornicaEmerald, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+        }
+        TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = 48.dp)) {
+          Text("Dismiss", color = MornicaTextMuted, fontSize = 13.sp)
+        }
+      }
+    }
+  }
+}
+
+@Composable
 private fun TracksEmptyState(
   searchQuery: String,
   importLabel: String,
@@ -1104,7 +1155,7 @@ private fun TracksEmptyState(
     shape = RoundedCornerShape(24.dp),
     color = MornicaSlateCard,
     border = BorderStroke(1.dp, MornicaSlateBorder),
-    modifier = Modifier.fillMaxWidth(),
+    modifier = Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite },
   ) {
     Column(
       modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 28.dp),
