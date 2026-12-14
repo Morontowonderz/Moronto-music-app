@@ -55,7 +55,9 @@ import com.shadowspark.morontomornica.model.SponsorPledge
 import com.shadowspark.morontomornica.model.TrackSourceType
 import com.shadowspark.morontomornica.model.bundledOfflineTracks
 import com.shadowspark.morontomornica.playback.MornicaPlaybackDecks
+import com.shadowspark.morontomornica.playback.MediaSkipBridge
 import com.shadowspark.morontomornica.playback.MornicaPlaybackService
+import com.shadowspark.morontomornica.playback.QueueSkipHandler
 import kotlin.math.pow
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -131,6 +133,20 @@ class MusicoletViewModel(application: Application) : AndroidViewModel(applicatio
 
   private val playbackDecks = MornicaPlaybackDecks.acquire(application)
   private var mediaControllerFuture: ListenableFuture<MediaController>? = null
+
+  init {
+    // Notification / lock-screen / MediaSession Next and Previous use the same queue skip logic as
+    // the in-app buttons (including crossfade).
+    MediaSkipBridge.handler = object : QueueSkipHandler {
+      override fun onSkipNext() {
+        skipNext(false)
+      }
+
+      override fun onSkipPrevious() {
+        skipPrevious()
+      }
+    }
+  }
   private val deckPlayers: List<ExoPlayer> = playbackDecks.players
   private val playerListeners = mutableListOf<Pair<ExoPlayer, Player.Listener>>()
   private var activeDeckIndex: Int
@@ -1727,6 +1743,7 @@ class MusicoletViewModel(application: Application) : AndroidViewModel(applicatio
     runCatching { virtualizer?.release() }
     runCatching { loudnessEnhancer?.release() }
     playerListeners.forEach { (exo, listener) -> exo.removeListener(listener) }
+    MediaSkipBridge.handler = null
     mediaControllerFuture?.let { MediaController.releaseFuture(it) }
     mediaControllerFuture = null
     playbackDecks.releaseOwner()

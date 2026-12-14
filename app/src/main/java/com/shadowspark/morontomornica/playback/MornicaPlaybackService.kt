@@ -17,7 +17,7 @@ class MornicaPlaybackService : MediaSessionService() {
     super.onCreate()
     playbackDecks = MornicaPlaybackDecks.acquire(this)
 
-    val session = MediaSession.Builder(this, playbackDecks.activePlayer)
+    val session = MediaSession.Builder(this, playbackDecks.activeSessionPlayer)
       .setCallback(
         object : MediaSession.Callback {
           override fun onConnect(

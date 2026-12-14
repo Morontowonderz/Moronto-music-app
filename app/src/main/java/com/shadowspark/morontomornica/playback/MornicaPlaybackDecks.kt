@@ -3,6 +3,7 @@ package com.shadowspark.morontomornica.playback
 import android.content.Context
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
+import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.session.MediaSession
 
@@ -20,6 +21,9 @@ class MornicaPlaybackDecks private constructor(context: Context) {
     }
   }
 
+  /** What the MediaSession sees: each deck wrapped so next/previous reach the queue skip logic. */
+  val sessionPlayers: List<Player> = players.map { MornicaSessionPlayer(it) }
+
   var activeDeckIndex: Int = 0
     private set
 
@@ -29,17 +33,20 @@ class MornicaPlaybackDecks private constructor(context: Context) {
   val activePlayer: ExoPlayer
     get() = players[activeDeckIndex]
 
+  val activeSessionPlayer: Player
+    get() = sessionPlayers[activeDeckIndex]
+
   val hasMediaSession: Boolean
     get() = mediaSession != null
 
   fun setActiveDeck(index: Int) {
     activeDeckIndex = index.coerceIn(players.indices)
-    mediaSession?.player = activePlayer
+    mediaSession?.player = activeSessionPlayer
   }
 
   fun attachSession(session: MediaSession) {
     mediaSession = session
-    session.player = activePlayer
+    session.player = activeSessionPlayer
   }
 
   fun detachSession(session: MediaSession) {
