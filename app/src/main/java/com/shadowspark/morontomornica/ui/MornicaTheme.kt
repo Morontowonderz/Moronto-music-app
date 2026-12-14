@@ -2,6 +2,7 @@ package com.shadowspark.morontomornica.ui
 
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
+import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -9,8 +10,11 @@ import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
+import com.shadowspark.morontomornica.R
 
 data class MorontoPalette(
   val midnightBg: Color,
@@ -129,6 +133,16 @@ val MornicaTextLight: Color
 val MornicaTextMuted: Color
   @Composable @ReadOnlyComposable get() = LocalMorontoPalette.current.textMuted
 
+// Plus Jakarta Sans (SIL OFL 1.1; licence at assets/licenses/PlusJakartaSans-OFL.txt).
+// Two subset static faces only: Regular (400) serves weights 400/500, ExtraBold (800) serves 600/700/800.
+val MornicaFontFamily = FontFamily(
+  Font(R.font.plusjakartasans_regular, FontWeight.Normal),
+  Font(R.font.plusjakartasans_regular, FontWeight.Medium),
+  Font(R.font.plusjakartasans_extrabold, FontWeight.SemiBold),
+  Font(R.font.plusjakartasans_extrabold, FontWeight.Bold),
+  Font(R.font.plusjakartasans_extrabold, FontWeight.ExtraBold),
+)
+
 @Composable
 fun MornicaTheme(
   themeId: String = "emerald-console",
@@ -150,19 +164,33 @@ fun MornicaTheme(
     outline = palette.slateBorder,
     error = palette.dangerRed,
   )
+  val base = Typography()
+  fun TextStyle.jakarta() = copy(fontFamily = MornicaFontFamily)
   val typography = Typography(
-    titleLarge = TextStyle(fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, color = palette.textLight),
-    titleMedium = TextStyle(fontSize = 16.sp, fontWeight = FontWeight.Bold, color = palette.textLight),
-    bodyMedium = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Medium, color = palette.textLight),
-    bodySmall = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Normal, color = palette.textMuted),
-    labelSmall = TextStyle(fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = palette.textMuted),
+    displayLarge = base.displayLarge.jakarta(),
+    displayMedium = base.displayMedium.jakarta(),
+    displaySmall = base.displaySmall.jakarta(),
+    headlineLarge = base.headlineLarge.jakarta(),
+    headlineMedium = base.headlineMedium.jakarta(),
+    headlineSmall = base.headlineSmall.jakarta(),
+    titleLarge = TextStyle(fontFamily = MornicaFontFamily, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, color = palette.textLight),
+    titleMedium = TextStyle(fontFamily = MornicaFontFamily, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = palette.textLight),
+    titleSmall = base.titleSmall.jakarta(),
+    bodyLarge = base.bodyLarge.jakarta(),
+    bodyMedium = TextStyle(fontFamily = MornicaFontFamily, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = palette.textLight),
+    bodySmall = TextStyle(fontFamily = MornicaFontFamily, fontSize = 12.sp, fontWeight = FontWeight.Normal, color = palette.textMuted),
+    labelLarge = base.labelLarge.jakarta(),
+    labelMedium = base.labelMedium.jakarta(),
+    labelSmall = TextStyle(fontFamily = MornicaFontFamily, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = palette.textMuted),
   )
 
   CompositionLocalProvider(LocalMorontoPalette provides palette) {
     MaterialTheme(
       colorScheme = colorScheme,
       typography = typography,
-      content = content,
-    )
+    ) {
+      // Text without an explicit style reads LocalTextStyle (system font by default); pin it to Plus Jakarta Sans.
+      ProvideTextStyle(TextStyle(fontFamily = MornicaFontFamily), content)
+    }
   }
 }
