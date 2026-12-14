@@ -393,6 +393,21 @@ object MusicoletEngine {
     )
   }
 
+  /**
+   * Cleans text read from audio tags or file names. Some ID3 tags carry a leading byte-order mark
+   * (U+FEFF) or zero-width characters that render as stray glyphs and break search and sorting.
+   * Returns null when nothing printable is left.
+   */
+  fun sanitizeTagText(raw: String?): String? {
+    if (raw == null) return null
+    val cleaned = raw
+      .filterNot { ch ->
+        ch == '\uFEFF' || ch == '\u200B' || ch == '\u200C' || ch == '\u200D' || ch == '\u2060' || ch.isISOControl()
+      }
+      .trim()
+    return cleaned.takeIf { it.isNotEmpty() }
+  }
+
   fun clampCrossfadeSettings(settings: CrossfadeSettings): CrossfadeSettings =
     settings.copy(
       durationSec = settings.durationSec.coerceIn(0, 12),

@@ -125,6 +125,7 @@ import com.shadowspark.morontomornica.i18n.AppLanguage
 import com.shadowspark.morontomornica.i18n.MorontoLocalizedStrings
 import com.shadowspark.morontomornica.i18n.morontoStringsFor
 import com.shadowspark.morontomornica.model.BLOG_PREVIEW_POSTS
+import com.shadowspark.morontomornica.model.AUDIO_IMPORT_MIME_TYPES
 import com.shadowspark.morontomornica.model.EQ_BAND_LABELS
 import com.shadowspark.morontomornica.model.EQ_PRESETS
 import com.shadowspark.morontomornica.model.LIVE_SHOW_PREVIEWS
@@ -183,7 +184,7 @@ fun MornicaApp(viewModel: MusicoletViewModel) {
             onOpenTimer = { viewModel.setSleepTimerDialogOpen(true) },
             onOpenUpgrade = { viewModel.selectTab(LibraryViewTab.UPGRADE) },
             onSelectLanguage = { viewModel.setLanguage(it) },
-            onImportAudio = { audioPicker.launch(arrayOf("audio/*")) },
+            onImportAudio = { audioPicker.launch(AUDIO_IMPORT_MIME_TYPES) },
           )
           if (state.statusMessage != null) {
             Row(
@@ -254,7 +255,7 @@ fun MornicaApp(viewModel: MusicoletViewModel) {
             state = state,
             strings = strings,
             viewModel = viewModel,
-            onImportAudio = { audioPicker.launch(arrayOf("audio/*")) },
+            onImportAudio = { audioPicker.launch(AUDIO_IMPORT_MIME_TYPES) },
           )
           LibraryViewTab.QUEUES -> QueuesScreen(state = state, viewModel = viewModel)
           LibraryViewTab.PLAYLISTS -> PlaylistsScreen(
@@ -285,7 +286,7 @@ fun MornicaApp(viewModel: MusicoletViewModel) {
           LibraryViewTab.STORAGE -> StorageScreen(
             state = state,
             viewModel = viewModel,
-            onImportAudio = { audioPicker.launch(arrayOf("audio/*")) },
+            onImportAudio = { audioPicker.launch(AUDIO_IMPORT_MIME_TYPES) },
           )
           LibraryViewTab.GUIDE -> GuideScreen(strings = strings, viewModel = viewModel)
           LibraryViewTab.SPONSOR -> SponsorScreen(state = state, viewModel = viewModel)
@@ -315,7 +316,7 @@ fun MornicaApp(viewModel: MusicoletViewModel) {
     if (!state.showSplash && !state.hasCompletedOnboarding) {
       OnboardingScreen(
         state = state,
-        onImportAudio = { audioPicker.launch(arrayOf("audio/*")) },
+        onImportAudio = { audioPicker.launch(AUDIO_IMPORT_MIME_TYPES) },
         onPickEqPreset = { presetId -> viewModel.applyEqPreset(presetId, bypassGate = true) },
         onFinish = { viewModel.completeOnboarding() },
       )

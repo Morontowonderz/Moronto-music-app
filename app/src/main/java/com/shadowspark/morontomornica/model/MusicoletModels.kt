@@ -364,6 +364,22 @@ data class LrcLine(
 
 const val MAX_QUEUES = 20
 
+// MIME types offered to the system document picker for local audio import. The wildcard audio
+// type covers most providers; the explicit list also matches file managers that label FLAC, OGG,
+// M4A or WAV files with a specific or non-audio type such as application/ogg.
+val AUDIO_IMPORT_MIME_TYPES: Array<String> = arrayOf(
+  "audio/*",
+  "audio/mpeg",
+  "audio/mp4",
+  "audio/x-m4a",
+  "audio/flac",
+  "audio/x-flac",
+  "audio/ogg",
+  "application/ogg",
+  "audio/wav",
+  "audio/x-wav",
+)
+
 val EQ_BAND_LABELS = listOf(
   "31Hz",
   "62Hz",

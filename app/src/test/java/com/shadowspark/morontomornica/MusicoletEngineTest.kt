@@ -2,6 +2,7 @@ package com.shadowspark.morontomornica
 
 import com.shadowspark.morontomornica.domain.MusicoletEngine
 import com.shadowspark.morontomornica.domain.TrackTagPatch
+import com.shadowspark.morontomornica.model.AUDIO_IMPORT_MIME_TYPES
 import com.shadowspark.morontomornica.model.CrossfadeSettings
 import com.shadowspark.morontomornica.model.DEFAULT_QUEUES
 import com.shadowspark.morontomornica.model.EQ_BAND_LABELS
@@ -223,5 +224,27 @@ class MusicoletEngineTest {
         "My songs are inside WhatsApp Documents folder and need importing.",
       ),
     )
+  }
+
+  @Test
+  fun sanitizeTagText_stripsBomZeroWidthAndControlCharacters() {
+    assertEquals("If Love Is A Crime", MusicoletEngine.sanitizeTagText("\uFEFFIf Love Is A Crime"))
+    assertEquals("2Baba", MusicoletEngine.sanitizeTagText("  \uFEFF2Baba\u200B "))
+    assertEquals("AB", MusicoletEngine.sanitizeTagText("A\u0000B"))
+    assertEquals(null, MusicoletEngine.sanitizeTagText("\uFEFF \u200B"))
+    assertEquals(null, MusicoletEngine.sanitizeTagText(null))
+    assertEquals("Ẹ̀ṣọ́", MusicoletEngine.sanitizeTagText("Ẹ̀ṣọ́"))
+  }
+
+  @Test
+  fun audioImportMimeTypes_coverCommonLocalAudioFormats() {
+    val required = listOf(
+      "audio/*", "audio/mpeg", "audio/mp4", "audio/x-m4a", "audio/flac", "audio/x-flac",
+      "audio/ogg", "application/ogg", "audio/wav", "audio/x-wav",
+    )
+    required.forEach { type ->
+      org.junit.Assert.assertTrue("missing $type", type in AUDIO_IMPORT_MIME_TYPES)
+    }
+    assertEquals(AUDIO_IMPORT_MIME_TYPES.size, AUDIO_IMPORT_MIME_TYPES.toSet().size)
   }
 }

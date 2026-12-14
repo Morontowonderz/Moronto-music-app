@@ -1409,7 +1409,7 @@ class MusicoletViewModel(application: Application) : AndroidViewModel(applicatio
           }
         }
     }
-    val cleanBase = displayName.substringBeforeLast('.').ifBlank { "Local Track" }
+    val cleanBase = MusicoletEngine.sanitizeTagText(displayName.substringBeforeLast('.')) ?: "Local Track"
     val retriever = MediaMetadataRetriever()
     var title = cleanBase
     var artist = "Device Library"
@@ -1418,12 +1418,12 @@ class MusicoletViewModel(application: Application) : AndroidViewModel(applicatio
     var year = 2026
     runCatching {
       retriever.setDataSource(context, uri)
-      retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_TITLE)
-        ?.takeIf { it.isNotBlank() }?.let { title = it }
-      retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ARTIST)
-        ?.takeIf { it.isNotBlank() }?.let { artist = it }
-      retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ALBUM)
-        ?.takeIf { it.isNotBlank() }?.let { album = it }
+      MusicoletEngine.sanitizeTagText(retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_TITLE))
+        ?.let { title = it }
+      MusicoletEngine.sanitizeTagText(retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ARTIST))
+        ?.let { artist = it }
+      MusicoletEngine.sanitizeTagText(retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ALBUM))
+        ?.let { album = it }
       retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
         ?.toLongOrNull()?.takeIf { it > 0L }?.let { durationMs = it }
       retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_YEAR)
