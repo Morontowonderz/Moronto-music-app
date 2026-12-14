@@ -1,7 +1,6 @@
 package com.shadowspark.morontomornica.domain
 
 import android.app.Application
-import android.content.ContentValues
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -18,10 +17,7 @@ import android.media.audiofx.Equalizer
 import android.media.audiofx.LoudnessEnhancer
 import android.media.audiofx.Virtualizer
 import android.net.Uri
-import android.os.Build
-import android.os.Environment
 import android.os.SystemClock
-import android.provider.MediaStore
 import android.provider.OpenableColumns
 import android.util.Log
 import androidx.lifecycle.AndroidViewModel
@@ -813,25 +809,14 @@ class MusicoletViewModel(application: Application) : AndroidViewModel(applicatio
     val app = getApplication<Application>()
     runCatching {
       val bmp = renderWhatsAppStatusBitmap(track)
-      val fileName = "moronto_status_${track.title.lowercase().replace(Regex("[^a-z0-9]+"), "_")}.png"
-      val values = ContentValues().apply {
-        put(MediaStore.Images.Media.DISPLAY_NAME, fileName)
-        put(MediaStore.Images.Media.MIME_TYPE, "image/png")
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-          put(MediaStore.Images.Media.RELATIVE_PATH, "${Environment.DIRECTORY_PICTURES}/MorontoMusic")
-          put(MediaStore.Images.Media.IS_PENDING, 1)
-        }
-      }
-      val resolver = app.contentResolver
-      val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
-      if (uri != null) {
-        resolver.openOutputStream(uri)?.use { out ->
-          bmp.compress(Bitmap.CompressFormat.PNG, 95, out)
-        }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-          val publish = ContentValues().apply { put(MediaStore.Images.Media.IS_PENDING, 0) }
-          resolver.update(uri, publish, null, null)
-        }
+      // Private cache + FileProvider: the card is not saved to the public gallery. One fixed file,
+      // overwritten on every share, so old cards never pile up.
+      val dir = java.io.File(app.cacheDir, "share_cards").apply { mkdirs() }
+      dir.listFiles()?.forEach { it.delete() }
+      val file = java.io.File(dir, "moronto_status_card.png")
+      file.outputStream().use { out -> bmp.compress(Bitmap.CompressFormat.PNG, 95, out) }
+      val uri = androidx.core.content.FileProvider.getUriForFile(app, app.packageName + ".fileprovider", file)
+      run {
         val shareIntent = Intent(Intent.ACTION_SEND).apply {
           type = "image/png"
           putExtra(Intent.EXTRA_STREAM, uri)
@@ -839,6 +824,7 @@ class MusicoletViewModel(application: Application) : AndroidViewModel(applicatio
             Intent.EXTRA_TEXT,
             "Listening to ${track.title} by ${track.artist} offline on Moronto Music.",
           )
+          clipData = android.content.ClipData.newRawUri("", uri)
           addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
         }
         val chooser = Intent.createChooser(shareIntent, "Share WhatsApp Status Card").apply {
@@ -851,8 +837,6 @@ class MusicoletViewModel(application: Application) : AndroidViewModel(applicatio
             statusMessage = "Generated 1080×1920 WhatsApp Status card for '${track.title}'.",
           )
         }
-      } else {
-        _uiState.update { it.copy(statusMessage = "Could not create MediaStore image URI.") }
       }
     }.onFailure {
       _uiState.update { it.copy(statusMessage = "Unable to launch system Share Sheet on this device.") }
