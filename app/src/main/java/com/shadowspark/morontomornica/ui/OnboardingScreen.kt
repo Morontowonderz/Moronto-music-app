@@ -56,7 +56,6 @@ import com.shadowspark.morontomornica.R
 import com.shadowspark.morontomornica.domain.MusicoletUiState
 import com.shadowspark.morontomornica.model.EQ_PRESETS
 import com.shadowspark.morontomornica.model.MAX_QUEUES
-import com.shadowspark.morontomornica.model.TrackSourceType
 import kotlinx.coroutines.launch
 
 // Locked Moronto design tokens (onboarding only).
@@ -273,7 +272,6 @@ fun OnboardingScreen(
 
 @Composable
 private fun ImportStep(state: MusicoletUiState, onImportAudio: () -> Unit) {
-  val bundled = state.tracks.count { it.sourceType == TrackSourceType.BUNDLED }
   StepTitle("1. Import your offline music")
   StepBody("Afrobeats, Amapiano, Highlife, Gospel: bring your own files. No data, no wahala.")
   Button(
@@ -291,7 +289,7 @@ private fun ImportStep(state: MusicoletUiState, onImportAudio: () -> Unit) {
   BulletCard(
     listOf(
       "Import MP3, WAV, FLAC, M4A or OGG files from your device",
-      "$bundled studio tracks come bundled, so you can press play right away",
+      "Your files stay on this phone; nothing is uploaded",
       "Up to $MAX_QUEUES queues remember where you stopped, so you can resume later",
     ),
   )

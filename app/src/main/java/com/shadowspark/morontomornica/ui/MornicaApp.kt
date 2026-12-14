@@ -2931,7 +2931,7 @@ private fun StorageScreen(
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
           Text("Data-Saver & Storage Manager", color = MornicaEmerald, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
           Text(
-            "Tracks: ${stats.totalTracks} total (${stats.bundledTracks} bundled, ${stats.deviceTracks} imported) · Est. $totalMb",
+            "Tracks: ${stats.deviceTracks} imported · Est. $totalMb",
             color = MornicaTextMuted,
             fontSize = 12.sp,
           )

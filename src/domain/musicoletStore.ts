@@ -188,7 +188,14 @@ class MusicoletStore {
       STORAGE_KEYS.QUEUES,
       DEFAULT_QUEUES,
     );
-    const queues = savedQueues.length > 0 ? savedQueues : DEFAULT_QUEUES;
+    // Saved queues from older builds may reference the removed bundled demo tracks: prune them.
+    const knownTrackIds = new Set(BUNDLED_OFFLINE_TRACKS.map((t) => t.id));
+    const queues = (savedQueues.length > 0 ? savedQueues : DEFAULT_QUEUES).map((q) => {
+      const trackIds = q.trackIds.filter((id) => knownTrackIds.has(id));
+      const currentTrackId =
+        q.currentTrackId && trackIds.includes(q.currentTrackId) ? q.currentTrackId : trackIds[0] ?? null;
+      return { ...q, trackIds, currentTrackId, positionMs: currentTrackId === q.currentTrackId ? q.positionMs : 0 };
+    });
     const savedActiveQueueId = safeReadJson<string>(
       STORAGE_KEYS.ACTIVE_QUEUE_ID,
       queues[0].id,

@@ -486,6 +486,48 @@ object MusicoletEngine {
       SmartPlaylistGroup(genre = genre, tracks = matched)
     }
 
+  data class PrunedLibraryRefs(
+    val queues: List<PlaybackQueue>,
+    val playlists: List<CustomPlaylist>,
+    val favoriteTrackIds: List<String>,
+    val changed: Boolean,
+  )
+
+  /**
+   * Drops queue, playlist and favourite references to tracks that are no longer in the library
+   * (for example the removed bundled demo tracks, or files whose access was revoked). A queue whose
+   * current track went away moves to its first remaining track at position 0.
+   */
+  fun pruneMissingTrackRefs(
+    queues: List<PlaybackQueue>,
+    playlists: List<CustomPlaylist>,
+    favoriteTrackIds: List<String>,
+    knownTrackIds: Set<String>,
+  ): PrunedLibraryRefs {
+    var changed = false
+    val nextQueues = queues.map { q ->
+      val ids = q.trackIds.filter { it in knownTrackIds }
+      val current = q.currentTrackId?.takeIf { it in ids } ?: ids.firstOrNull()
+      if (ids.size == q.trackIds.size && current == q.currentTrackId) {
+        q
+      } else {
+        changed = true
+        q.copy(
+          trackIds = ids,
+          currentTrackId = current,
+          positionMs = if (current == q.currentTrackId) q.positionMs else 0L,
+        )
+      }
+    }
+    val nextPlaylists = playlists.map { p ->
+      val ids = p.trackIds.filter { it in knownTrackIds }
+      if (ids.size == p.trackIds.size) p else { changed = true; p.copy(trackIds = ids) }
+    }
+    val nextFavs = favoriteTrackIds.filter { it in knownTrackIds }
+    if (nextFavs.size != favoriteTrackIds.size) changed = true
+    return PrunedLibraryRefs(nextQueues, nextPlaylists, nextFavs, changed)
+  }
+
   fun estimateStorageStats(tracks: List<OfflineTrack>): StorageStats {
     var bundledTracks = 0
     var deviceTracks = 0

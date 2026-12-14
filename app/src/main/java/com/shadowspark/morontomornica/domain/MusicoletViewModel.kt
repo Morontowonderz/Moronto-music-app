@@ -55,7 +55,6 @@ import com.shadowspark.morontomornica.model.STUDIO_TEMPLATES
 import com.shadowspark.morontomornica.model.SortOption
 import com.shadowspark.morontomornica.model.SponsorPledge
 import com.shadowspark.morontomornica.model.TrackSourceType
-import com.shadowspark.morontomornica.model.bundledOfflineTracks
 import com.shadowspark.morontomornica.playback.MornicaPlaybackDecks
 import com.shadowspark.morontomornica.playback.MediaSkipBridge
 import com.shadowspark.morontomornica.playback.PlaybackPolicies
@@ -206,11 +205,20 @@ class MusicoletViewModel(application: Application) : AndroidViewModel(applicatio
   init {
     observeSleepTimer()
     loadTagOverrides()
-    val savedQueues = loadQueues().ifEmpty { DEFAULT_QUEUES }
+    val importedTracks = loadImportedTracks()
+    // Older installs may still reference the removed bundled demo tracks (or other missing tracks)
+    // in queues, playlists and favourites; drop those references before anything uses them.
+    val pruned = MusicoletEngine.pruneMissingTrackRefs(
+      queues = loadQueues().ifEmpty { DEFAULT_QUEUES },
+      playlists = loadPlaylists(),
+      favoriteTrackIds = loadStringList("favorites"),
+      knownTrackIds = importedTracks.map { it.id }.toSet(),
+    )
+    val savedQueues = pruned.queues
     val savedActiveId = prefs.getString("active_queue_id", savedQueues.first().id)
     val activeQ = savedQueues.find { it.id == savedActiveId } ?: savedQueues.first()
-    val savedPlaylists = loadPlaylists()
-    val savedFavs = loadStringList("favorites")
+    val savedPlaylists = pruned.playlists
+    val savedFavs = pruned.favoriteTrackIds
     val savedEq = loadEqualizer()
     val savedCrossfade = loadCrossfade()
     val savedPledges = loadSponsorPledges()
@@ -232,7 +240,7 @@ class MusicoletViewModel(application: Application) : AndroidViewModel(applicatio
     prefs.edit().putInt("moronto_session_count", sessionCount).apply()
     val ratingDone = prefs.getBoolean("moronto_rating_done", false)
 
-    val baseTracks = bundledOfflineTracks(application.packageName) + loadImportedTracks()
+    val baseTracks = importedTracks
     val mergedTracks = applyAllTagOverrides(baseTracks)
     val initialTrack =
       if (activeQ.trackIds.isEmpty()) null
@@ -268,6 +276,11 @@ class MusicoletViewModel(application: Application) : AndroidViewModel(applicatio
         hasDismissedOrRated = ratingDone,
         isRatingPromptOpen = MusicoletEngine.shouldShowRatingPrompt(sessionCount, ratingDone),
       )
+    if (pruned.changed) {
+      persistQueues()
+      savePlaylists(savedPlaylists)
+      saveStringList("favorites", savedFavs)
+    }
 
     viewModelScope.launch {
       delay(1_400L)
