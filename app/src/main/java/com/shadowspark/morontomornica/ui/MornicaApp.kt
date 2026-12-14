@@ -120,9 +120,12 @@ import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -556,11 +559,12 @@ private fun MusicoletTopBar(
         onClick = onImportAudio,
         shape = RoundedCornerShape(10.dp),
         color = MornicaEmerald,
+        modifier = Modifier.semantics { role = Role.Button },
       ) {
         Box(modifier = Modifier.padding(horizontal = 9.dp, vertical = 7.dp), contentAlignment = Alignment.Center) {
           Icon(
             Icons.Rounded.CreateNewFolder,
-            contentDescription = "Import Audio",
+            contentDescription = "Add music from phone storage",
             tint = Color(0xFF04130E),
             modifier = Modifier.size(17.dp),
           )
@@ -701,12 +705,17 @@ private fun TrackRowCard(
   val isSaved = track.id in state.favoriteTrackIds
   var menuOpen by remember { mutableStateOf(false) }
 
+  val rowLabel = track.title + ", " + track.artist + ", " + MusicoletEngine.formatDurationMs(track.durationMs)
   Surface(
     onClick = { viewModel.playTrackInActiveQueue(track.id, 0L) },
     shape = RoundedCornerShape(12.dp),
     color = if (isActive) MornicaSlateElevated else MornicaSlateCard,
     border = BorderStroke(1.dp, if (isActive) MornicaEmerald else MornicaSlateBorder),
-    modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp),
+    // One TalkBack stop per row: "Title, Artist, 3:35" (favourite and options stay separate buttons).
+    modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp).semantics(mergeDescendants = true) {
+      contentDescription = rowLabel
+      if (isActive) stateDescription = if (state.isPlaying) "Now playing" else "Current track, paused"
+    },
   ) {
     Row(
       modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
@@ -769,14 +778,14 @@ private fun TrackRowCard(
       IconButton(onClick = { viewModel.toggleFavorite(track.id) }) {
         Icon(
           imageVector = if (isSaved) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-          contentDescription = "Favorite",
+          contentDescription = if (isSaved) "Remove " + track.title + " from favourites" else "Add " + track.title + " to favourites",
           tint = if (isSaved) MornicaDangerRed else MornicaTextMuted,
         )
       }
 
       Box {
         IconButton(onClick = { menuOpen = true }) {
-          Icon(Icons.Rounded.MoreVert, contentDescription = "Track options", tint = MornicaTextMuted)
+          Icon(Icons.Rounded.MoreVert, contentDescription = "More options for " + track.title, tint = MornicaTextMuted)
         }
         DropdownMenu(
           expanded = menuOpen,
@@ -1553,7 +1562,7 @@ private fun MiniPlayerBar(
       Row(
         modifier = Modifier
           .fillMaxWidth()
-          .clickable { onOpenNowPlaying() }
+          .clickable(onClickLabel = "Open Now Playing") { onOpenNowPlaying() }
           .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
       ) {
@@ -1579,14 +1588,14 @@ private fun MiniPlayerBar(
           )
         }
         IconButton(onClick = onPrevious) {
-          Icon(Icons.Rounded.SkipPrevious, contentDescription = "Previous", tint = MornicaTextLight)
+          Icon(Icons.Rounded.SkipPrevious, contentDescription = "Previous track", tint = MornicaTextLight)
         }
         Box(
           modifier = Modifier
             .size(42.dp)
             .clip(CircleShape)
             .background(Brush.horizontalGradient(listOf(MornicaAmberStart, MornicaAmberEnd)))
-            .clickable { onTogglePlayPause() },
+            .clickable(role = Role.Button) { onTogglePlayPause() },
           contentAlignment = Alignment.Center,
         ) {
           Icon(
@@ -1596,7 +1605,7 @@ private fun MiniPlayerBar(
           )
         }
         IconButton(onClick = onNext) {
-          Icon(Icons.Rounded.SkipNext, contentDescription = "Next", tint = MornicaTextLight)
+          Icon(Icons.Rounded.SkipNext, contentDescription = "Next track", tint = MornicaTextLight)
         }
       }
     }
@@ -1815,7 +1824,10 @@ private fun NowPlayingFullDialog(
               val selected = state.playbackRate == spd
               Surface(
                 onClick = { viewModel.setPlaybackRate(spd) },
-                modifier = Modifier.minimumInteractiveComponentSize(),
+                modifier = Modifier.minimumInteractiveComponentSize().semantics {
+                  contentDescription = "Speed " + spd + "x"
+                  this.selected = selected
+                },
                 shape = RoundedCornerShape(8.dp),
                 color = if (selected) MornicaEmerald else MornicaSlateCard,
                 border = if (selected) null else BorderStroke(1.dp, MornicaSlateBorder),
@@ -1868,19 +1880,19 @@ private fun NowPlayingFullDialog(
           IconButton(onClick = { viewModel.toggleShuffle() }) {
             Icon(
               Icons.Rounded.Shuffle,
-              contentDescription = "Shuffle",
+              contentDescription = if (state.shuffleEnabled) "Shuffle on" else "Shuffle off",
               tint = if (state.shuffleEnabled) MornicaEmerald else MornicaTextMuted,
             )
           }
           IconButton(onClick = { viewModel.skipPrevious() }) {
-            Icon(Icons.Rounded.SkipPrevious, contentDescription = "Previous", tint = MornicaTextLight, modifier = Modifier.size(34.dp))
+            Icon(Icons.Rounded.SkipPrevious, contentDescription = "Previous track", tint = MornicaTextLight, modifier = Modifier.size(34.dp))
           }
           Box(
             modifier = Modifier
               .size(64.dp)
               .clip(CircleShape)
               .background(Brush.horizontalGradient(listOf(MornicaAmberStart, MornicaAmberEnd)))
-              .clickable { viewModel.togglePlayPause() },
+              .clickable(role = Role.Button) { viewModel.togglePlayPause() },
             contentAlignment = Alignment.Center,
           ) {
             Icon(
@@ -1891,12 +1903,16 @@ private fun NowPlayingFullDialog(
             )
           }
           IconButton(onClick = { viewModel.skipNext(false) }) {
-            Icon(Icons.Rounded.SkipNext, contentDescription = "Next", tint = MornicaTextLight, modifier = Modifier.size(34.dp))
+            Icon(Icons.Rounded.SkipNext, contentDescription = "Next track", tint = MornicaTextLight, modifier = Modifier.size(34.dp))
           }
           IconButton(onClick = { viewModel.cycleRepeatMode() }) {
             Icon(
               imageVector = if (state.repeatMode == RepeatMode.ONE) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat,
-              contentDescription = "Repeat",
+              contentDescription = when (state.repeatMode) {
+                RepeatMode.OFF -> "Repeat off"
+                RepeatMode.ALL -> "Repeat all"
+                RepeatMode.ONE -> "Repeat one"
+              },
               tint = if (state.repeatMode != RepeatMode.OFF) MornicaEmerald else MornicaTextMuted,
             )
           }
