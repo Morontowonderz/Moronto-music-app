@@ -165,6 +165,8 @@ fun MornicaApp(viewModel: MusicoletViewModel) {
       state.selectedTab == LibraryViewTab.ALBUMS ||
       state.selectedTab == LibraryViewTab.ARTISTS
 
+  NotificationPermissionEffect(playingAfterOnboarding = state.hasCompletedOnboarding && state.isPlaying)
+
   Box(modifier = Modifier.fillMaxSize()) {
     Scaffold(
       containerColor = MornicaMidnightBg,

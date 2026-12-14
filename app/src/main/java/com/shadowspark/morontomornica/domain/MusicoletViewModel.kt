@@ -2,6 +2,7 @@ package com.shadowspark.morontomornica.domain
 
 import android.app.Application
 import android.content.ContentValues
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
@@ -29,6 +30,9 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.session.MediaController
+import androidx.media3.session.SessionToken
+import com.google.common.util.concurrent.ListenableFuture
 import com.shadowspark.morontomornica.billing.ProPlanId
 import com.shadowspark.morontomornica.billing.morontoBillingProvider
 import com.shadowspark.morontomornica.i18n.AppLanguage
@@ -126,6 +130,7 @@ class MusicoletViewModel(application: Application) : AndroidViewModel(applicatio
     application.getSharedPreferences("mornica_musicolet_prefs_v1", Context.MODE_PRIVATE)
 
   private val playbackDecks = MornicaPlaybackDecks.acquire(application)
+  private var mediaControllerFuture: ListenableFuture<MediaController>? = null
   private val deckPlayers: List<ExoPlayer> = playbackDecks.players
   private val playerListeners = mutableListOf<Pair<ExoPlayer, Player.Listener>>()
   private var activeDeckIndex: Int
@@ -985,10 +990,21 @@ class MusicoletViewModel(application: Application) : AndroidViewModel(applicatio
     }
   }
 
+  /**
+   * Starts the media service and binds a MediaController to its session. Binding keeps the session
+   * registered and lets the service promote itself to a foreground media service (with the media
+   * notification) while audio plays. Playing state still comes from the player callbacks.
+   */
   private fun ensurePlaybackServiceStarted() {
+    val app = getApplication<Application>()
     if (!playbackDecks.hasMediaSession) {
-      val app = getApplication<Application>()
+      mediaControllerFuture?.let { MediaController.releaseFuture(it) }
+      mediaControllerFuture = null
       app.startService(Intent(app, MornicaPlaybackService::class.java))
+    }
+    if (mediaControllerFuture == null) {
+      val token = SessionToken(app, ComponentName(app, MornicaPlaybackService::class.java))
+      mediaControllerFuture = MediaController.Builder(app, token).buildAsync()
     }
   }
 
@@ -1711,6 +1727,8 @@ class MusicoletViewModel(application: Application) : AndroidViewModel(applicatio
     runCatching { virtualizer?.release() }
     runCatching { loudnessEnhancer?.release() }
     playerListeners.forEach { (exo, listener) -> exo.removeListener(listener) }
+    mediaControllerFuture?.let { MediaController.releaseFuture(it) }
+    mediaControllerFuture = null
     playbackDecks.releaseOwner()
   }
 }

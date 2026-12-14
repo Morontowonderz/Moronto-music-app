@@ -1,9 +1,14 @@
 package com.shadowspark.morontomornica.playback
 
+import android.content.Intent
 import androidx.media3.common.Player
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 
+/**
+ * Foreground media service. The session wraps the shared two-deck player holder; the holder keeps
+ * the session pointed at whichever deck is active, so the notification follows crossfades.
+ */
 class MornicaPlaybackService : MediaSessionService() {
   private lateinit var playbackDecks: MornicaPlaybackDecks
   private var mediaSession: MediaSession? = null
@@ -34,13 +39,31 @@ class MornicaPlaybackService : MediaSessionService() {
       .build()
     mediaSession = session
     playbackDecks.attachSession(session)
+    // Register the session with the service right away so the default notification manager
+    // watches it and promotes the service to the foreground when playback starts, even before
+    // any controller has bound.
+    addSession(session)
   }
 
   override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? =
     mediaSession
 
+  override fun onTaskRemoved(rootIntent: Intent?) {
+    val player = playbackDecks.activePlayer
+    if (
+      PlaybackPolicies.shouldStopServiceOnTaskRemoved(
+        playWhenReady = player.playWhenReady,
+        playbackState = player.playbackState,
+        mediaItemCount = player.mediaItemCount,
+      )
+    ) {
+      stopSelf()
+    }
+  }
+
   override fun onDestroy() {
     mediaSession?.let { session ->
+      removeSession(session)
       playbackDecks.detachSession(session)
       session.release()
     }
