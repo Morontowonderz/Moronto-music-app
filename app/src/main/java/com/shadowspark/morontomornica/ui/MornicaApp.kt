@@ -313,15 +313,11 @@ fun MornicaApp(viewModel: MusicoletViewModel) {
     }
 
     if (!state.showSplash && !state.hasCompletedOnboarding) {
-      OnboardingDialog(
+      OnboardingScreen(
         state = state,
         onImportAudio = { audioPicker.launch(arrayOf("audio/*")) },
         onPickEqPreset = { presetId -> viewModel.applyEqPreset(presetId, bypassGate = true) },
-        onFinishFree = { viewModel.completeOnboarding() },
-        onUpgradePro = {
-          viewModel.completeOnboarding()
-          viewModel.selectTab(LibraryViewTab.UPGRADE)
-        },
+        onFinish = { viewModel.completeOnboarding() },
       )
     }
 
@@ -2114,161 +2110,6 @@ private fun SleepTimerDialog(
       }
     },
   )
-}
-
-@Composable
-private fun OnboardingDialog(
-  state: MusicoletUiState,
-  onImportAudio: () -> Unit,
-  onPickEqPreset: (String) -> Unit,
-  onFinishFree: () -> Unit,
-  onUpgradePro: () -> Unit,
-) {
-  var step by remember { mutableIntStateOf(1) }
-
-  Dialog(
-    onDismissRequest = {},
-    properties = DialogProperties(usePlatformDefaultWidth = false),
-  ) {
-    Surface(
-      color = MornicaMidnightBg,
-      modifier = Modifier
-        .fillMaxSize()
-        .statusBarsPadding()
-        .navigationBarsPadding(),
-    ) {
-      Column(
-        modifier = Modifier
-          .fillMaxSize()
-          .padding(20.dp),
-        verticalArrangement = Arrangement.SpaceBetween,
-      ) {
-        Row(
-          modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.SpaceBetween,
-          verticalAlignment = Alignment.CenterVertically,
-        ) {
-          Text("Welcome to Moronto Music", color = MornicaEmerald, fontWeight = FontWeight.ExtraBold, fontSize = 16.sp)
-          Text("Step $step / 3", color = MornicaCyan, fontWeight = FontWeight.Bold, fontSize = 12.sp)
-        }
-
-        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-          when (step) {
-            1 -> {
-              Text("1. Import Your Offline Music", color = MornicaTextLight, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
-              Text(
-                "Add MP3, WAV, FLAC, M4A, or OGG files straight from your device, or explore the 6 studio tracks already bundled offline.",
-                color = MornicaTextMuted,
-                fontSize = 13.sp,
-              )
-              Button(
-                onClick = onImportAudio,
-                colors = ButtonDefaults.buttonColors(containerColor = MornicaEmerald, contentColor = Color(0xFF04130E)),
-                shape = RoundedCornerShape(12.dp),
-                modifier = Modifier.fillMaxWidth(),
-              ) {
-                Icon(Icons.Rounded.CreateNewFolder, contentDescription = null)
-                Spacer(modifier = Modifier.width(8.dp))
-                Text("Select Local Audio Files (${state.tracks.size} in library)", fontWeight = FontWeight.Bold)
-              }
-            }
-            2 -> {
-              Text("2. Pick Your Favourite 10-Band EQ Preset", color = MornicaTextLight, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
-              Text(
-                "Preview any acoustic curve during setup — tuned for Nigerian clubs, choirs, brass, and studio monitors.",
-                color = MornicaTextMuted,
-                fontSize = 13.sp,
-              )
-              Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                EQ_PRESETS.forEach { preset ->
-                  val selected = state.equalizer.presetId == preset.id
-                  Surface(
-                    onClick = { onPickEqPreset(preset.id) },
-                    shape = RoundedCornerShape(12.dp),
-                    color = if (selected) MornicaSlateElevated else MornicaSlateCard,
-                    border = BorderStroke(1.dp, if (selected) MornicaEmerald else MornicaSlateBorder),
-                    modifier = Modifier.fillMaxWidth(),
-                  ) {
-                    Row(
-                      modifier = Modifier.padding(14.dp),
-                      horizontalArrangement = Arrangement.SpaceBetween,
-                      verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                      Text(preset.name, color = MornicaTextLight, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                      Text(
-                        if (selected) "Selected" else "Select",
-                        color = if (selected) MornicaEmerald else MornicaTextMuted,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold,
-                      )
-                    }
-                  }
-                }
-              }
-            }
-            else -> {
-              Text("3. Full Access Free Today · Pro Coming Soon", color = MornicaTextLight, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
-              Text(
-                "All 10-band EQ presets, 0–12s dual-deck crossfade, Sleep Timer, and all 4 studio themes are 100% free right now. Pro launches when Global Catalog Streaming arrives!",
-                color = MornicaTextMuted,
-                fontSize = 13.sp,
-              )
-              PRO_COMING_SOON_HIGHLIGHTS.forEach { bullet ->
-                Surface(
-                  shape = RoundedCornerShape(14.dp),
-                  color = MornicaSlateCard,
-                  border = BorderStroke(1.dp, MornicaEmerald),
-                  modifier = Modifier.fillMaxWidth(),
-                ) {
-                  Text(
-                    text = "• $bullet",
-                    color = MornicaTextLight,
-                    fontSize = 12.sp,
-                    modifier = Modifier.padding(14.dp),
-                  )
-                }
-              }
-            }
-          }
-        }
-
-        Row(
-          modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-          if (step > 1) {
-            OutlinedButton(onClick = { step-- }) {
-              Text("Back", color = MornicaTextLight)
-            }
-          } else {
-            TextButton(onClick = onFinishFree) {
-              Text("Skip Setup", color = MornicaTextMuted)
-            }
-          }
-          if (step < 3) {
-            Button(
-              onClick = { step++ },
-              colors = ButtonDefaults.buttonColors(containerColor = MornicaEmerald, contentColor = Color(0xFF04130E)),
-            ) {
-              Text("Continue", fontWeight = FontWeight.Bold)
-            }
-          } else {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-              OutlinedButton(onClick = onUpgradePro) {
-                Text("Pro Roadmap", color = MornicaAmberStart)
-              }
-              Button(
-                onClick = onFinishFree,
-                colors = ButtonDefaults.buttonColors(containerColor = MornicaEmerald, contentColor = Color(0xFF04130E)),
-              ) {
-                Text("Enter Studio", fontWeight = FontWeight.Bold)
-              }
-            }
-          }
-        }
-      }
-    }
-  }
 }
 
 @Composable
