@@ -120,6 +120,7 @@ import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.role
@@ -721,9 +722,9 @@ private fun TrackRowCard(
     shape = RoundedCornerShape(12.dp),
     color = if (isActive) MornicaSlateElevated else MornicaSlateCard,
     border = BorderStroke(1.dp, if (isActive) MornicaEmerald else MornicaSlateBorder),
-    // One TalkBack stop per row: "Title, Artist, 3:35" (favourite and options stay separate buttons).
-    modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp).semantics(mergeDescendants = true) {
-      contentDescription = rowLabel
+    // One TalkBack stop per row reading "Title, Artist, 3:35": the clickable Surface merges its
+    // children, whose text is replaced by that single label (favourite and options stay separate buttons).
+    modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp).semantics {
       if (isActive) stateDescription = if (state.isPlaying) "Now playing" else "Current track, paused"
     },
   ) {
@@ -746,7 +747,7 @@ private fun TrackRowCard(
         }
       }
       Spacer(modifier = Modifier.width(10.dp))
-      Column(modifier = Modifier.weight(1f)) {
+      Column(modifier = Modifier.weight(1f).clearAndSetSemantics { contentDescription = rowLabel }) {
         Text(
           text = track.title,
           color = if (isActive) MornicaEmerald else MornicaTextLight,
@@ -782,7 +783,7 @@ private fun TrackRowCard(
         style = TextStyle(fontFeatureSettings = "tnum"),
         textAlign = TextAlign.End,
         maxLines = 1,
-        modifier = Modifier.width(44.dp),
+        modifier = Modifier.width(44.dp).clearAndSetSemantics { },
       )
 
       IconButton(onClick = { viewModel.toggleFavorite(track.id) }) {
