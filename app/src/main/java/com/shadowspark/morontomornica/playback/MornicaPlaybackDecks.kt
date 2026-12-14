@@ -1,0 +1,73 @@
+package com.shadowspark.morontomornica.playback
+
+import android.content.Context
+import androidx.media3.common.AudioAttributes
+import androidx.media3.common.C
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.session.MediaSession
+
+class MornicaPlaybackDecks private constructor(context: Context) {
+  val players: List<ExoPlayer> = List(2) {
+    ExoPlayer.Builder(context.applicationContext).build().apply {
+      setAudioAttributes(
+        AudioAttributes.Builder()
+          .setUsage(C.USAGE_MEDIA)
+          .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
+          .build(),
+        true,
+      )
+      setHandleAudioBecomingNoisy(true)
+    }
+  }
+
+  var activeDeckIndex: Int = 0
+    private set
+
+  private var ownerCount = 0
+  private var mediaSession: MediaSession? = null
+
+  val activePlayer: ExoPlayer
+    get() = players[activeDeckIndex]
+
+  val hasMediaSession: Boolean
+    get() = mediaSession != null
+
+  fun setActiveDeck(index: Int) {
+    activeDeckIndex = index.coerceIn(players.indices)
+    mediaSession?.player = activePlayer
+  }
+
+  fun attachSession(session: MediaSession) {
+    mediaSession = session
+    session.player = activePlayer
+  }
+
+  fun detachSession(session: MediaSession) {
+    if (mediaSession === session) mediaSession = null
+  }
+
+  fun releaseOwner() {
+    val shouldRelease = synchronized(lock) {
+      check(ownerCount > 0) { "Playback deck owner released more than once." }
+      ownerCount -= 1
+      if (ownerCount == 0) {
+        check(mediaSession == null) { "Detach the MediaSession before releasing playback decks." }
+        if (instance === this) instance = null
+        true
+      } else {
+        false
+      }
+    }
+    if (shouldRelease) players.forEach(ExoPlayer::release)
+  }
+
+  companion object {
+    private val lock = Any()
+    private var instance: MornicaPlaybackDecks? = null
+
+    fun acquire(context: Context): MornicaPlaybackDecks = synchronized(lock) {
+      (instance ?: MornicaPlaybackDecks(context.applicationContext).also { instance = it })
+        .also { it.ownerCount += 1 }
+    }
+  }
+}

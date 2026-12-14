@@ -1,9 +1,15 @@
+> **Supersession notice (2026-12-14):** Embedded-YouTube playback proposals are historical and no longer authorized. The [Nigeria-first native spec](agent-loop/MORNICA_NIGERIA_FIRST_STREAMING_OFFLINE_SPEC.md) and ADR-005 govern; YouTube is external discovery only.
+
 # MORONTO MORNICA — Architectural Decision Records (ADR)
+
+> **Current baseline:** ADRs dated 2026-10-19/20 below contain historical branch decisions and claims. Check root `INVENTORY.md` before treating an implementation as present. ADR-001 and ADR-003 are superseded/not verified on current `main`.
 
 ## ADR-001: Hybrid YouTube Music × Musicolet Dual-Engine Architecture (2026-10-19)
 
+> **HISTORICAL / SUPERSEDED:** ADR-001's embedded-YouTube playback decision is no longer authorized. The Nigeria-first native spec and ADR-005 govern; retain this section as historical context only.
+
 ### Status
-Accepted (`VERIFIED`)
+Superseded by ADR-005. Historical proposal only; embedded YouTube playback is not an approved current direction.
 
 ### Context
 Moronto Mornica requires:
@@ -43,7 +49,7 @@ The October 19 launch contract targets Google Play Store submission readiness re
 ## ADR-003: Media3 `LocalAudioPlaybackService` & `LocalPlaybackController` Contract (2026-10-20)
 
 ### Status
-Accepted (`VERIFIED`)
+Historical branch decision. Current `main` now contains a smaller local MediaSession service skeleton in `app/src/main/java/com/shadowspark/morontomornica/playback/`; the historical `LocalAudioPlaybackService`/`PlaybackRouter` implementation described below is not present. See root `INVENTORY.md` for current evidence and unverified device behavior.
 
 ### Context
 1. Previously, `MainActivity` owned an Android `MediaPlayer` directly and released it in `onDestroy()`, terminating playback on background/configuration change.
@@ -62,7 +68,7 @@ Accepted (`VERIFIED`)
 ## ADR-004: ECC Design Recovery (`com.aistudio.morontomusic.xkpqr` Visual System + Native Compose Tokens) (2026-10-20)
 
 ### Status
-Accepted (`VERIFIED`)
+Superseded by ADR-006 for the current token values.
 
 ### Context
 Visual comparison between the original Google AI Studio build (`com.aistudio.morontomusic.xkpqr`, screenshots `old-home.png` and `old-player.png`) and the initial Antigravity build (`new-home.png` and `new-player.png`) showed that the original app had significantly stronger visual hierarchy, surface contrast, navigation ergonomics, and player affordances.
@@ -71,6 +77,31 @@ Visual comparison between the original Google AI Studio build (`com.aistudio.mor
 - Recover the original Midnight Slate (`#0B101B`), Slate Header (`#0E1525`), Slate Card (`#131D31` with `1.dp` `#24344D` hairline border), Emerald Mint (`#10B981`), Electric Cyan (`#06B6D4`), and Warm Amber-Orange Gradient (`#F59E0B` → `#EA580C`) palette in `MornicaTheme.kt`.
 - Codify `MornicaTokens` (`CardOuterRadius = 16.dp`, `CardInnerPadding = 12.dp`, `CardInnerEmblemRadius = 10.dp`, `MinTouchTarget = 44.dp`, `withTabularNums()` OpenType `tnum` feature) and optical `PlayArrow` alignment (`+1.dp` horizontal offset) per ECC `design-system` and `make-interfaces-feel-better` skills.
 - Restore the `MorontoTopHeader` (with `.statusBarsPadding()`), 5-tab Musicolet-inspired library sub-navigation (`Tracks`, `Queues`, `Albums`, `Artists`, `Folders`), live search + cyan rescan button, track counter + `Title / Artist / Duration / Year` sort pills, persistent `OfflineMiniPlayerBar`, and expandable full-screen `NowPlayingFullSheet` (`ac12`).
+
+## ADR-005: External-only YouTube discovery (2026-12-14)
+
+### Status
+Accepted product constraint; runtime implementation is not present or requested by this decision.
+
+### Decision
+- YouTube may appear only as a clearly labeled, user-initiated external link.
+- No YouTube embed, WebView player, YouTube API playback flow, scraping, extraction, caching, download, or YouTube background playback is allowed. Local-file background playback is a separate native-player capability.
+- A YouTube URI, video ID, or `googlevideo.com` URI must never become a Media3 item or download request.
+- Licensed streaming and downloads remain separate, rights-gated capabilities. No catalog/download implementation begins until the rights scaffold is present and tested.
+
+### Rationale
+This decision records the user's accepted product direction and supersedes the embedded-player plan in ADR-001 and the October 2026 release sprint.
+
+## ADR-006: Current Mornica design tokens (2026-12-14)
+
+### Status
+Accepted product constraint.
+
+### Decision
+Use the tokens recorded in `docs/PRODUCT_SPEC.md`: midnight `#071321`, slate header `#0b1727`, slate card `#14243a`, elevated `#1b2f4d`, border `#24344d`, emerald `#12d9a1`, cyan `#20b6eb`, amber CTA `#ffbe55` → `#ea580c`, light/muted text `#f4fafe` / `#a5b6ca`, and danger `#ff6479`. Use Plus Jakarta Sans and Lucide in the web prototype; native Android should use platform-native accessible controls while honoring these tokens.
+
+### Rationale
+These values replace the earlier October palette in ADR-004 and match the accepted product brief.
 
 
 ## 2026-10-25 — Native accessibility semantics without stack migration

@@ -15,6 +15,8 @@ import com.shadowspark.morontomornica.model.SponsorPledge
 import com.shadowspark.morontomornica.model.TrackSourceType
 import java.util.Locale
 import java.util.UUID
+import kotlin.math.cos
+import kotlin.math.sin
 
 data class QueueSwitchResult(
   val queues: List<PlaybackQueue>,
@@ -65,6 +67,11 @@ data class StorageStats(
   val bundledEstimatedBytes: Long,
   val deviceEstimatedBytes: Long,
   val totalEstimatedBytes: Long,
+)
+
+data class CrossfadeGains(
+  val outgoing: Float,
+  val incoming: Float,
 )
 
 object MusicoletEngine {
@@ -400,6 +407,14 @@ object MusicoletEngine {
     val requestedMs = crossfade.durationSec.coerceIn(0, 12) * 1_000L
     val safeMaxMs = (durationMs * 0.4).toLong()
     return minOf(requestedMs, safeMaxMs)
+  }
+
+  fun equalPowerCrossfadeGains(progress: Float): CrossfadeGains {
+    val angle = progress.coerceIn(0f, 1f) * (Math.PI.toFloat() / 2f)
+    return CrossfadeGains(
+      outgoing = cos(angle).coerceIn(0f, 1f),
+      incoming = sin(angle).coerceIn(0f, 1f),
+    )
   }
 
   fun isEqPresetAccessible(

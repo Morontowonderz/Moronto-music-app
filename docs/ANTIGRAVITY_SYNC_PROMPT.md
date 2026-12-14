@@ -1,5 +1,7 @@
 # Antigravity → Mornica sync prompt (Hermes handoff entry)
 
+> **ARCHIVED / SUPERSEDED:** The branch, HEAD, toolchain, skills, and catalog/download verification claims below are historical and do not describe the current checkout. Do not follow its checkout or sync instructions. Use root `INVENTORY.md`, the active `docs/PRODUCT_SPEC.md`, and `docs/agent-loop/STATE.md`.
+
 Use this to bring **Google Antigravity** (Android Studio coding agent) in sync with the Hermes handoff for
 Moronto Mornica. Sync means: same branch, same pushed HEAD, clean tree, the 7 project skills loaded, and the
 takeover state understood before any work starts.

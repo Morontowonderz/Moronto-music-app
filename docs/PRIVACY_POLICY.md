@@ -1,62 +1,43 @@
-# Privacy Policy — Moronto Mornica
+> **Supersession notice (2026-12-14):** Older embedded-YouTube playback requirements are historical and no longer authorized. The [Nigeria-first native spec](agent-loop/MORNICA_NIGERIA_FIRST_STREAMING_OFFLINE_SPEC.md) governs; YouTube is external discovery only.
 
-**Effective Date:** October 20, 2026  
-**Developer / Data Controller:** ShadowSpark Technologies  
-**Application:** Moronto Mornica (`com.shadowspark.morontomornica`)  
-**Contact Email:** privacy@shadowspark.tech (or via GitHub Issues at `https://github.com/SHADOWSPARK-TECHNOLOGIES/Moronto-music-app/issues`)
+# Moronto Mornica — Privacy Notice Draft
 
----
+**Status:** Internal draft, not approved for public or Play Store use. The developer/contact identity, legal text, and every statement must be reviewed against the release build before publication.
 
-## 1. Overview
+**Scope:** Native Android source in the current repository checkout only. The separate React/Firebase web prototype is not covered by this notice and needs its own verified disclosure before release.
 
-Moronto Mornica ("the App") is an artist-first African music discovery, offline local audio player, and independent creator promotion application developed by ShadowSpark Technologies. We design the App around strict local-first privacy: your personal device music library stays on your device, and we never sell user data.
+## Current source-based observations
 
----
+The current Android manifest declares `READ_MEDIA_AUDIO`, `READ_EXTERNAL_STORAGE` (up to API 32), and the foreground-service permissions for a local Media3 `MediaSessionService`. The import UI uses Android's multiple-document picker and stores selected URI metadata and playback preferences locally. The manifest does not declare `INTERNET`; no Android Firebase integration, catalog API, upload endpoint, or YouTube player was found in the current source audit. The service is build-verified but has not been device-tested.
 
-## 2. Information We Access and How It Is Used
+These are source observations, not a network-capture audit or a promise about a future build. The current app has not been approved for distribution.
 
-### A. On-Device Audio Files (`android.permission.READ_MEDIA_AUDIO` / `READ_EXTERNAL_STORAGE`)
-- **What we access:** When you grant audio library permission, the App queries Android `MediaStore.Audio.Media` on your device (track title, artist, album, folder name, duration, release year, and local content URI).
-- **How it is used:** Strictly on-device to organize and play your personal audio files (`MP3`, `FLAC`, `M4A`, `WAV`, `OGG`) in the **My Music** tabs (*Tracks*, *Queues*, *Albums*, *Artists*, *Folders*) and in our background `MediaSessionService` (`LocalAudioPlaybackService`).
-- **No server upload:** Your local audio files and library metadata are **never uploaded, transmitted, or synced** to ShadowSpark Technologies servers or any third party.
+## Local audio and preferences
 
-### B. Foreground Service for Offline Audio Playback (`FOREGROUND_SERVICE_MEDIA_PLAYBACK`)
-- **How it is used:** When you play a local device audio file or a bundled first-party synth demo preview, the App runs an AndroidX Media3 `MediaSessionService` (`LocalAudioPlaybackService`) so your offline audio continues playing when you switch apps or lock your screen, with standard system notification and lock-screen transport controls.
-- **No background tracking:** This service does not collect location, microphone, sensor, or behavioral telemetry.
+When a user selects audio files, the app reads metadata needed to display and play those files. Selected file access, queue state, tags, and preferences are intended to remain on the device. The app does not need to upload local audio to provide the current local-player experience. Users can revoke access through Android settings or clear local app data through system settings.
 
-### C. Voluntary Creator Launch Package Inquiries (Creator Hub)
-- **What you may provide:** If you are an independent artist or manager and voluntarily submit the **Request Artist Launch Package** form in the **Creator Hub**, you enter your *Artist/Label Name*, *Track/EP Title*, *Genre*, *Contact Email or WhatsApp*, and *Rights Ownership Attestation*.
-- **How it is used:** Used solely to respond to your commercial onboarding inquiry and verify master/publishing rights ownership before featuring any creator demo.
-- **Retention & Deletion:** In the current MVP build, submitted inquiries are held in local session state until cleared or explicitly sent by you. You may request deletion of any correspondence at any time by contacting `privacy@shadowspark.tech`.
+The import flow, permissions, URI persistence, and deletion behavior must be rechecked on the release candidate. Do not claim that a full device library is scanned: the current UI uses the system document picker.
 
-### D. YouTube Discovery & Official Embedded Player (`android.permission.INTERNET`)
-- **How it works:** The **Discover & Watch** tab displays official music videos using YouTube's official embedded IFrame player (`https://www.youtube.com/embed/{videoId}`) and official YouTube Data API v3 / oEmbed metadata, or opens links directly in the official YouTube app/website (`https://www.youtube.com/watch?v={videoId}`).
-- **Third-Party Policies:** Interacting with the embedded YouTube player connects directly to Google/YouTube servers over HTTPS (`TLS`) and is governed by the [Google Privacy Policy](https://policies.google.com/privacy) and [YouTube Terms of Service](https://www.youtube.com/t/terms).
-- **No stream extraction:** Moronto Mornica never downloads, rips, caches, or extracts audio/video streams from YouTube, and automatically pauses any embedded YouTube video when the App enters the background.
+## Optional local forms
 
----
+The current native app includes local-only sponsor pledge and launch-notification forms. Source code stores sponsor name, email, selected tier, billing preference, amount, and note in app preferences; it also stores email addresses entered for Blog, Live, and Pro launch notices. These values are not submitted to a server by the current Android source. The UI's “subscribed” wording does not represent an actual remote mailing-list subscription; no email is sent and no notification service was verified. This wording and behavior must be reconciled before release.
 
-## 3. Data Sharing and Third-Party SDKs
+Clearing app data removes locally persisted app state. The exact user-facing removal flow for sponsor-pledge records must be verified before publication of a final notice.
 
-- **No Advertising or Analytics SDKs:** The App contains zero third-party behavioral advertising SDKs, cross-app trackers, or data brokers.
-- **No Sale of Personal Data:** ShadowSpark Technologies does not sell or rent user data to any third party.
+## Accounts, analytics, and third parties
 
----
+No native Android account, sync, analytics SDK, catalog-network flow, or remote form-submission endpoint was verified in the current checkout. The web prototype has separate Firebase code; its collection, processing, retention, and sharing behavior must be audited and disclosed separately before that service is offered.
 
-## 4. Data Security
+## External discovery and licensed content
 
-All network requests made by the App (specifically to official YouTube HTTPS endpoints) are encrypted in transit using industry-standard HTTPS/TLS. Local audio playback occurs entirely within the Android application sandbox on your device.
+The approved product direction permits only clearly labeled, user-initiated external discovery links; YouTube embedding, API playback, stream extraction, downloads, and YouTube background playback are not permitted. No such YouTube runtime feature was found in the current Android source. The MediaSession service is intended to support local audio playback in the background; that behavior is build-verified but not device-tested. If an external link is added, disclose that it opens a third-party app/site and that the destination's privacy terms apply.
 
----
+Licensed streaming or offline downloads are not present in the current Android checkout. If introduced later, publish an updated notice describing the actual provider, data flow, rights/entitlement checks, download retention, and deletion behavior before release. Never imply rights or a license that is not documented.
 
-## 5. Children's Privacy
+## Release publication checklist
 
-Moronto Mornica is intended for a general audience (ages 13+) and does not knowingly collect personal information from children under the age of 13.
-
----
-
-## 6. Your Rights and Data Deletion
-
-- **Revoking Permissions:** You may revoke `READ_MEDIA_AUDIO` permission at any time in **Android Settings → Apps → Moronto Mornica → Permissions**. When revoked, the App immediately falls back to bundled first-party synth demo previews.
-- **Clearing App Data:** You may erase all local app state at any time via **Android Settings → Apps → Moronto Mornica → Storage & cache → Clear storage**.
-- **Contact & Deletion Requests:** To request access to or deletion of any Creator Launch inquiry submitted to ShadowSpark Technologies, email `privacy@shadowspark.tech` or open a request at `https://github.com/SHADOWSPARK-TECHNOLOGIES/Moronto-music-app/issues`.
+- Verify the legal developer name and a monitored privacy contact.
+- Inspect the exact release APK/AAB and network behavior.
+- Reconcile the disclosure with actual permissions, Firebase services, catalog providers, and SDKs.
+- Complete the applicable Play Data Safety and content-rating forms from verified behavior.
+- Obtain appropriate legal/privacy review and owner approval before publishing this notice.

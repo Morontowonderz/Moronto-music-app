@@ -1,5 +1,7 @@
 # Hermes kickoff: Moronto Mornica
 
+> **ARCHIVED / SUPERSEDED:** The branch, repository owner, and no-install instructions below describe a prior handoff. The current owner has accepted Phase 0 and authorized local toolchain establishment. Use current checkout evidence in root `INVENTORY.md` and current workflow in `docs/agent-loop/STATE.md`.
+
 Copy the text below into the authenticated Hermes Agent session operating on the owner's Android-development machine/VM. GitHub creation of this file does NOT send it to that session automatically.
 
 ## Start prompt

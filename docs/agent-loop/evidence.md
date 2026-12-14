@@ -1,5 +1,7 @@
 # Verified evidence and remaining gates
 
+> **HISTORICAL / BRANCH-SCOPED:** This evidence record describes its dated candidate branch and uploaded screenshots, not the current `main` checkout. It is retained for history only; see root `INVENTORY.md` for current source and toolchain evidence.
+
 Date: 2026-11-01
 Objective: Loop 1 shared-header repair
 State: AUTOMATED_GATE_PASS / DEVICE_GATE_PENDING

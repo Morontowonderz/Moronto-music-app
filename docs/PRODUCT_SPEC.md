@@ -1,87 +1,66 @@
-# MORONTO MORNICA — Product & Architectural Specification (2026-10-19)
+> **Supersession notice (2026-12-14):** Older embedded-YouTube playback requirements are historical and no longer authorized. The [Nigeria-first native spec](agent-loop/MORNICA_NIGERIA_FIRST_STREAMING_OFFLINE_SPEC.md) governs; YouTube is external discovery only.
 
-## 1. Product Thesis & Core Positioning
+# Moronto Mornica — Active Product Specification
 
-**Moronto Mornica** ("Music for Real People · African music at the center") is an African-first music discovery, offline library playback, and independent creator promotion platform built by **ShadowSpark Technologies**.
+**Status:** Approved target direction as of 2026-12-14. This is a product specification, not proof of implementation. See root `INVENTORY.md` for current-checkout evidence.
 
-It combines two complementary user experiences under one cohesive dark-neon Material 3 interface while maintaining a **strict technical and legal boundary** between their underlying media engines:
+## Product outcome
 
-1. **Discover & Watch (YouTube Discovery Layer)**: Artist-first discovery, official music video embeds, artist channel shelves, and curated Afrobeats / Amapiano editorial discovery powered by official **YouTube Data API v3** metadata and the **YouTube IFrame Player**.
-2. **My Music (Musicolet-Inspired Offline Audio Layer)**: A fast, zero-cloud-dependency local audio player for user-owned device files (`MP3`, `FLAC`, `M4A`, `WAV`, `OGG`) plus rights-cleared `DEMO` previews, featuring folder/artist/album/song browsing, persistent queues, playlists, shuffle/repeat modes, audio focus management, and headset-unplug protection.
-3. **Creator Launch Hub (Commercial Services Layer)**: Verified independent artist profiles, rights-attested demo showcase tracks, and an opt-in **"Request Artist Launch Package"** commercial intake workflow.
+Moronto Mornica is a Nigeria-first, offline-capable native music player. Local/guest use must work without an account. The app plays user-owned local files and, only when a real authorized catalog is supplied, licensed streams and offline-authorized downloads.
 
----
+## Non-negotiable source and rights boundaries
 
-## 2. Market Research Input & Epistemic Framing
+1. **YouTube is external discovery only.** A clearly labeled, user-initiated external link may open the YouTube app or browser. Do not embed a player, call YouTube APIs for playback, scrape, extract, proxy, cache, download, background-play, or route YouTube URLs/IDs/media into Media3.
+2. **Local audio:** allow user-selected files the device can access. Do not upload, redistribute, or represent a local file as licensed catalog content.
+3. **Licensed catalog:** do not implement catalog playback or downloads until the rights scaffold is present and tested. `LicensedCatalogRights.evaluate()` must default-deny and check source, exact HTTPS host, authenticated rights confirmation, territory, expiry, entitlement, and action-specific permission before any catalog `MediaItem`, stream, or download request is used.
+4. `rightsConfirmed` may come only from an authenticated backend with a real agreement. Never fabricate licenses, entitlements, catalog tracks, listen counts, or artist verification.
+5. A stream-only grant never permits saving offline. Offline playback must be limited to user-owned files or content with explicit offline authorization and a valid entitlement.
+6. Demo fixtures must be conspicuously labeled `DEMO` and use `licenseReference = DEMO-*` only when their provenance is actually established. Unknown provenance is a blocker, not a demo license.
 
-Product discovery defaults and initial artist/genre shelves are informed by third-party **vidIQ monthly Nigerian YouTube search estimates**:
+## Local-first feature vision
 
-| Search Query | Estimated Monthly Nigerian YouTube Searches (vidIQ) | Classification | Initial Product Shelf Role |
-| :--- | ---: | :--- | :--- |
-| **Asake** | `207,295` | `INFERRED (Third-Party Estimate)` | Tier-1 Artist Quick-Chip & Street-Pop Anchor |
-| **Davido** | `123,964` | `INFERRED (Third-Party Estimate)` | Tier-1 Artist Quick-Chip & Afrobeats Essentials |
-| **Wizkid** | `94,555` | `INFERRED (Third-Party Estimate)` | Tier-1 Artist Quick-Chip & Afrobeats Essentials |
-| **Burna Boy** | `94,014` | `INFERRED (Third-Party Estimate)` | Tier-1 Artist Quick-Chip & Afro-Fusion Shelf |
-| **Rema** | `82,179` | `INFERRED (Third-Party Estimate)` | Tier-1 Artist Quick-Chip & Global Afrobeats |
-| **Omah Lay** | `30,694` | `INFERRED (Third-Party Estimate)` | Mid-Tier Artist Quick-Chip & Afro-Soul Discovery |
-| **Amapiano** | `25,401` | `INFERRED (Third-Party Estimate)` | Genre Pillar Shelf & Log-Drum Crossover |
+- Six library views: Queues, Tracks, Folders, Albums, Artists, and Playlists; search, sorting, and local-file import.
+- Up to 20 resumable queues with track and position restoration.
+- Five-band EQ and named Naija-aware presets; equal-power cosine/sine crossfade adjustable from 0–12 seconds.
+- Metadata/tag editing, LRC lyrics with click-to-seek, sleep timer, playback speed, shuffle, and repeat.
+- Persistent mini-player and Now Playing experience; four studio themes.
+- Native Media3 playback with foreground service, MediaSession, notification/lock-screen/headset controls, audio focus, and correct lifecycle handling for local content.
+- Optional account and sync may be added later; guest/local mode remains fully functional.
 
-> **Mandatory Framing Rule**: These figures are treated strictly as **directional third-party search estimates** indicating strong existing Nigerian audience intent on YouTube for top Afrobeats artists and Amapiano. They are **never** presented in product copy, investor docs, or telemetry as guaranteed app installs, active listeners, or revenue projections.
+## Nigeria-first UX and visual system
 
----
+Use clear English by default, with optional natural Nigerian Pidgin guidance. Do not assume every Nigerian user speaks Pidgin. Keep offline status, network/data use, source labels, rights limits, and empty/error states clear and accessible.
 
-## 3. Non-Negotiable Policy & Legal Guardrails
+Use the established tokens:
 
-1. **Zero Stream Extraction or Downloading**: Moronto Mornica never downloads, rips, caches, muxes, or extracts raw audio/video streams from YouTube (`yt-dlp`, `newpipe`, or undocumented `googlevideo.com` URLs are strictly prohibited).
-2. **Visible Official Player Only**: Embedded YouTube playback uses the official YouTube IFrame Player inside a visible viewport (`>= 200dp x 200dp`) with native YouTube branding and controls intact. When the app enters the background or the screen turns off, YouTube playback is paused immediately.
-3. **External YouTube Fallback**: When a video owner disables embedding (`error 101` / `150`) or when the user prefers the native app, Moronto Mornica provides a clearly labeled **"Watch on YouTube"** deep-link action (`https://www.youtube.com/watch?v={videoId}`).
-4. **Strict Monetization Separation**: Embedded YouTube playback is **100% free and never gated** behind subscriptions, coins, or paywalls. Commercial monetization applies strictly to independent creator promotion services and verified artist profile packages.
-5. **YouTube API Quota & Cache Discipline**: Responses from YouTube Data API v3 (`search.list`, `videos.list`, `channels.list`) are cached for at most **24 hours (`TTL <= 86,400s`)** in a bounded store to protect daily quota (`search.list` = 100 units; `videos.list` / `channels.list` = 1 unit) and degrade gracefully to curated fallback metadata when offline or when `YOUTUBE_API_KEY` is unconfigured.
+| Token | Value |
+| --- | --- |
+| Midnight background | `#071321` |
+| Slate header | `#0b1727` |
+| Slate card | `#14243a` |
+| Elevated surface | `#1b2f4d` |
+| Border | `#24344d` |
+| Emerald | `#12d9a1` |
+| Cyan | `#20b6eb` |
+| Text light / muted | `#f4fafe` / `#a5b6ca` |
+| Primary CTA gradient only | `#ffbe55` → `#ea580c` |
+| Danger | `#ff6479` |
 
----
+Use Plus Jakarta Sans, 1.5rem container radii, 0.75rem control radii, and Lucide icons in the web experience. Native Android should follow the same token semantics while using accessible platform-native controls.
 
-## 4. Three-Domain System Architecture
+## Ordered gates
 
-### Domain A — Discover & Watch (`YouTubeDiscoveryRepository` + `DiscoverScreen`)
-- **Instant Artist & Genre Chips**: Pre-seeded with the 7 research-backed queries (*Asake*, *Davido*, *Wizkid*, *Burna Boy*, *Rema*, *Omah Lay*, *Amapiano*) ordered by estimated Nigerian search intent, plus a spotlight lane for **Rising Independent Creators**.
-- **Official Metadata Adapter**: Queries YouTube Data API v3 when `YOUTUBE_API_KEY` is present, enriching results via `videos.list` and `channels.list`, and falls back deterministically to curated official metadata with an explicit `CURATED / OFFLINE FALLBACK` badge when unconfigured, offline, or quota-limited (`HTTP 403/429`).
-- **Visible Embedded Player & External Launch**: Renders the official YouTube IFrame embed in a visible card (`>= 200dp` height) and provides a direct **"Open in YouTube"** intent button.
+1. **Inventory and toolchain:** source/branch inventory and working Android build/test environment.
+2. **Local player:** import and play user-owned audio offline; queues, library, EQ, crossfade, tags, lyrics, controls, and focused unit tests.
+3. **Native shell:** Media3 service and MediaSession for local audio; prove background and lock-screen behavior on an emulator/device.
+4. **Rights scaffold:** implement the pure fail-closed rights model and test all allow/deny paths before any catalog or download implementation.
+5. **Licensed catalog/offline:** only after gate 4 and a real authenticated rights source; test expiry, territory, entitlement, stream-only denial, and authorized offline playback.
+6. **UX/readiness:** reconcile privacy and store disclosures with actual behavior, complete accessibility/device review, then prepare an internal-test checklist. No public release or Play Console mutation without explicit approval.
 
-### Domain B — My Music (`LocalMediaRepository` + `LocalAudioPlayer` + `MyMusicScreen`)
-- **Device MediaStore Integration**: Scans user-owned local audio files (`MediaStore.Audio.Media.EXTERNAL_CONTENT_URI`) with runtime permission handling (`READ_MEDIA_AUDIO` on Android 13+ / API 33+, `READ_EXTERNAL_STORAGE` on API 26–32).
-- **Musicolet-Style Library Views**: Organizes local tracks by **Songs**, **Folders**, **Artists**, **Albums**, and **Playlists**, alongside bundled rights-cleared `DEMO` tracks so the player works immediately on fresh devices.
-- **Offline Queue & Transport Controls**: Play, pause, next, previous, seek, shuffle, repeat mode (`OFF`, `ALL`, `ONE`), persistent queue/favorites storage, Android audio focus handling, and automatic pause on `AudioManager.ACTION_AUDIO_BECOMING_NOISY` (headset disconnect).
-- **Strict Media Engine Separation**: `LocalMediaTrack` URIs only accept `content://`, `file://`, or `android.resource://` schemes—never YouTube URLs or `videoId`s.
+## Acceptance principles
 
-### Domain C — Mornica Experience & Creator Launch Hub (`PlaybackRouter` + `CreatorHubScreen`)
-- **Single-Active-Source Arbitration (`PlaybackRouter`)**: Starting a YouTube embed automatically pauses local audio playback; starting a local or demo audio track automatically pauses/collapses any active YouTube embed.
-- **Verified Independent Artist Profiles**: Displays provenance-attested independent artist cards (`rightsConfirmed = true`), up to 3 gesture-initiated `DEMO` audio previews, and an opt-in **"Request Artist Launch Package"** lead capture form with strict field validation (`artistName`, `contactEmailOrWhatsApp`, `trackTitle`, `rightsAttested == true`).
-
----
-
-## 5. Android Target & Google Play Launch Readiness (October 19 Contract)
-
-- **Application ID**: `com.shadowspark.morontomornica`
-- **SDK Targets**: `compileSdk = 36 (minorApiLevel = 1)`, `targetSdk = 36`, `minSdk = 26`
-- **UI Stack**: Kotlin 2.2 + Jetpack Compose + Material 3 Midnight Slate (`#0B101B` / `#131D31`), Emerald (`#10B981`), Cyan (`#06B6D4`), and Amber (`#F59E0B` → `#EA580C`) palette.
-- **Permissions & Services**:
-  - `android.permission.INTERNET` (YouTube embeds & official metadata)
-  - `android.permission.READ_MEDIA_AUDIO` (Android 13+ user-selected/device audio library)
-  - `android.permission.READ_EXTERNAL_STORAGE` (`maxSdkVersion="32"` for older devices)
-  - `android.permission.FOREGROUND_SERVICE` & `android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK` (strictly for `com.shadowspark.morontomornica.domain.LocalAudioPlaybackService` with `android:foregroundServiceType="mediaPlayback"` playing offline device/demo audio only)
-
----
-
-## 6. Objective Acceptance Criteria
-
-| ID | Criterion | Verification Method |
-| :--- | :--- | :--- |
-| **AC-1** | **Engine Isolation**: Local audio player rejects YouTube URLs/IDs; YouTube player never invokes download/stream-extraction routines. | Automated unit tests |
-| **AC-2** | **Playback Arbitration**: Starting YouTube pauses local audio; starting local audio stops YouTube embed. | Automated unit tests |
-| **AC-3** | **Research-Seeded Discovery**: All 7 vidIQ queries (*Asake*, *Davido*, *Wizkid*, *Burna Boy*, *Rema*, *Omah Lay*, *Amapiano*) are present with third-party estimate framing. | Automated unit tests |
-| **AC-4** | **Quota-Aware Caching & Fallback**: YouTube API cache enforces `TTL <= 24h` and gracefully degrades on missing key or `403/429` error. | Automated unit tests |
-| **AC-5** | **Visible Player & Background Pause**: Embedded YouTube player remains visible (`>= 200dp`) and pauses on lifecycle background/stop. | Component/lifecycle tests |
-| **AC-6** | **Musicolet-Style Offline Library**: Supports Songs, Folders, Artists, Albums, Queue, Shuffle/Repeat, and honest permission/empty states. | Automated unit tests |
-| **AC-7** | **Entitlement Separation & Creator Intake**: Zero paywall on YouTube playback; Creator Launch Package form requires explicit rights attestation. | Automated unit tests |
-| **AC-8** | **Android API 36 Build, Lint, Test & REA Audit**: `./gradlew test`, `./gradlew lint`, `./gradlew assembleDebug`, and REA APK inspection pass with 0 errors. | CLI & REA MCP output |
-
+- No URL outside the approved local-source or future rights-gated catalog path reaches Media3.
+- Selecting an external YouTube link never starts Mornica playback or a download.
+- Local playback works with no account and no network.
+- Tests and device evidence are reported separately. A build alone does not prove playback.
+- Do not claim a feature, license, privacy property, or release readiness without current evidence.

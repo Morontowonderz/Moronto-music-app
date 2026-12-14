@@ -3,21 +3,26 @@
 Maintained by agents across sessions. **Update after every verified change.** If you cannot see
 proof (branch, SHA, passing command output), mark it stale — a note is not evidence.
 
-## Active loop
-Nigeria-first streaming/offline plan: 1 = access policy (done) · 2 = native Media3 online playback
-(done) · 3 = offline downloads (DONE, incl. offline-PLAYBACK device proof via FLAG_BLOCK_ON_CACHE,
-merged to main) · 4 = player + Downloads UI (RECOVERED & POLISHED: Mornica brand system, microcopy,
-compact header, persistent mini player) · 5 = airplane-mode & background testing (DEVICE-VERIFIED 2026-11-08:
-ready-offline track plays 18.2s+ at PLAYING(3) with RF unreachable + survives force-stop/offline relaunch;
-physical hardware airplane radio / speaker audio UNVERIFIED) · 6 = independent QA DONE (PARTIAL: code PASS,
-signed release **BLOCKED on signing creds**) + P0 closure (2026-11-08): "Ready offline" gated by REAL Media3
-DownloadIndex + cache via OfflineReadinessVerifier; Play offline routes PLAY_DOWNLOADED fail-closed;
-73/73 units + lint 0 + instrumented playback + on-device offline proof rerun; screenshots captured
-(412dp/360dp/360dp@1.3×) but NOT independently pixel-reviewed. · N2 pending: `isLocalPlaying` direct-set
-hardening (pre-existing, owner decision).
-Authoritative spec: `docs/agent-loop/MORNICA_NIGERIA_FIRST_STREAMING_OFFLINE_SPEC.md`.
+## Phase 0 — current checkout audit (2026-12-14)
+- Current checkout observed: `main`, HEAD `bdc2b5c7be4941d7802683a2a4b3ca1acfad205a`, tracking `origin/main`.
+- Source inventory: root `INVENTORY.md`. Current Android source contains local playback/import and UI/queue features, an equal-power two-deck crossfade, and a local MediaSession foreground-service skeleton; no licensed catalog/rights/download path is present.
+- YouTube source scan: no matching runtime references under `app/src` or `src`; active product/privacy/store documents are reconciled to external-only discovery, and historical embed instructions are marked superseded.
+- Local toolchain: Temurin JDK 21.0.13.1+2, checksum-pinned Gradle 9.3.1 wrapper, Android API 36 / Build Tools 36.0.0 / Emulator 37.3.10 installed under `~/.cache/mornica-android`.
+- Build verification: `:app:testDebugUnitTest` **PASS (11/11)**; `:app:lintDebug` **PASS (0 errors, 44 warnings)**; `:app:assembleDebug` **PASS**, APK SHA-256 `82a9ed4d12bb735e02d030d0f27d8012fe8564df9559e5b26ba9bdd636a8d02b`.
+- Device verification: **BLOCKED**. The `mornica_loop2` API 36 AVD exits 139 with two software-rendering configurations. The requested connected playback test is blocked by DNS resolution for an Android test artifact; current `app` has no instrumentation test source or matching test class.
+- Inventory accepted with conditions. Crossfade and the service skeleton are build-verified, but neither has device playback evidence. The older state below records a different commit/branch and must be treated as historical, not as evidence for this checkout.
 
-## Last verified state (2026-11-08)
+## Active loop
+Phase 0 inventory was accepted with conditions on 2026-12-14. Local build-toolchain and documentation
+reconciliation are complete; equal-power crossfade and the local MediaSession service skeleton are
+implemented, and JVM tests, lint, and APK assembly pass. Emulator playback verification remains
+blocked as recorded above. Licensed-catalog and download implementation is blocked until
+`LicensedCatalogRights` exists and its fail-closed behavior is tested.
+Authoritative target docs: `docs/PRODUCT_SPEC.md` and
+`docs/agent-loop/MORNICA_NIGERIA_FIRST_STREAMING_OFFLINE_SPEC.md`; current source evidence: root
+`INVENTORY.md`.
+
+## Historical state record (2026-11-08; branch-specific, not current-main evidence)
 - `main` = `7c6ade8` — PRs #11, #12, #13 MERGED.
 - Branch `agent/antigravity-mornica-ui-polish-20261108` — UI polish + download persistence + P0 offline
   readiness closure; PRs #17 (this branch, DRAFT) targeting the Loop-4 chain head

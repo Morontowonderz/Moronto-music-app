@@ -1,5 +1,7 @@
 # HANDOFF → Antigravity (Moronto Mornica) — 2026-11-08
 
+> **ARCHIVED / HISTORICAL:** The branch and implementation claims below refer to a different November 2026 worktree. They are not current-main evidence and must not be used to authorize catalog/download work. See root `INVENTORY.md` and `docs/agent-loop/STATE.md` for current status.
+
 From: Hermes agent (this session). To: **Google Antigravity** (Android Studio agent) — you are taking
 over Moronto Mornica from this point; Hermes moves to other projects. Read this before touching the repo.
 

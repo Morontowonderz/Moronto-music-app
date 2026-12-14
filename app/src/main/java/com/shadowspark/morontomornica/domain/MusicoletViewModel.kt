@@ -24,6 +24,7 @@ import android.provider.OpenableColumns
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
@@ -49,6 +50,8 @@ import com.shadowspark.morontomornica.model.SortOption
 import com.shadowspark.morontomornica.model.SponsorPledge
 import com.shadowspark.morontomornica.model.TrackSourceType
 import com.shadowspark.morontomornica.model.bundledOfflineTracks
+import com.shadowspark.morontomornica.playback.MornicaPlaybackDecks
+import com.shadowspark.morontomornica.playback.MornicaPlaybackService
 import kotlin.math.pow
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -122,11 +125,12 @@ class MusicoletViewModel(application: Application) : AndroidViewModel(applicatio
   private val prefs =
     application.getSharedPreferences("mornica_musicolet_prefs_v1", Context.MODE_PRIVATE)
 
-  private val deckPlayers: List<ExoPlayer> = listOf(
-    ExoPlayer.Builder(application).build(),
-    ExoPlayer.Builder(application).build(),
-  )
-  private var activeDeckIndex: Int = 0
+  private val playbackDecks = MornicaPlaybackDecks.acquire(application)
+  private val deckPlayers: List<ExoPlayer> = playbackDecks.players
+  private val playerListeners = mutableListOf<Pair<ExoPlayer, Player.Listener>>()
+  private var activeDeckIndex: Int
+    get() = playbackDecks.activeDeckIndex
+    set(value) = playbackDecks.setActiveDeck(value)
   private val player: ExoPlayer
     get() = deckPlayers[activeDeckIndex]
   private val standbyPlayer: ExoPlayer
@@ -219,8 +223,7 @@ class MusicoletViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     deckPlayers.forEachIndexed { deckIdx, exo ->
-      exo.addListener(
-        object : Player.Listener {
+      val listener = object : Player.Listener {
           override fun onIsPlayingChanged(isPlaying: Boolean) {
             if (deckIdx != activeDeckIndex) return
             _uiState.update { it.copy(isPlaying = isPlaying) }
@@ -266,8 +269,9 @@ class MusicoletViewModel(application: Application) : AndroidViewModel(applicatio
               )
             }
           }
-        },
-      )
+        }
+      playerListeners += exo to listener
+      exo.addListener(listener)
     }
   }
 
@@ -911,18 +915,20 @@ class MusicoletViewModel(application: Application) : AndroidViewModel(applicatio
   }
 
   private fun loadAndPlay(track: OfflineTrack, startPositionMs: Long, autoPlay: Boolean) {
+    if (autoPlay) ensurePlaybackServiceStarted()
     crossfadeJob?.cancel()
     standbyPlayer.pause()
     crossfadeTriggeredForTrack = false
     pendingStartPosMs = startPositionMs.coerceAtLeast(0L)
     player.volume = baseDeckVolume()
     player.playbackParameters = PlaybackParameters(_uiState.value.playbackRate)
-    player.setMediaItem(MediaItem.fromUri(track.uri))
+    player.setMediaItem(track.toMediaItem())
     player.prepare()
     player.playWhenReady = autoPlay
   }
 
   private fun crossfadeToTrack(track: OfflineTrack, startPositionMs: Long) {
+    ensurePlaybackServiceStarted()
     crossfadeJob?.cancel()
     val outgoing = player
     val incomingIdx = 1 - activeDeckIndex
@@ -938,7 +944,7 @@ class MusicoletViewModel(application: Application) : AndroidViewModel(applicatio
 
     incoming.volume = 0f
     incoming.playbackParameters = PlaybackParameters(_uiState.value.playbackRate)
-    incoming.setMediaItem(MediaItem.fromUri(track.uri))
+    incoming.setMediaItem(track.toMediaItem())
     incoming.prepare()
     incoming.playWhenReady = true
     attachEqualizerIfReady()
@@ -950,8 +956,9 @@ class MusicoletViewModel(application: Application) : AndroidViewModel(applicatio
       for (i in 1..steps) {
         delay(stepMs)
         val progress = (i.toFloat() / steps.toFloat()).coerceIn(0f, 1f)
-        outgoing.volume = outgoingStartVol * (1f - progress)
-        incoming.volume = targetVol * progress
+        val gains = MusicoletEngine.equalPowerCrossfadeGains(progress)
+        outgoing.volume = outgoingStartVol * gains.outgoing
+        incoming.volume = targetVol * gains.incoming
       }
       outgoing.pause()
       outgoing.seekTo(0L)
@@ -970,12 +977,33 @@ class MusicoletViewModel(application: Application) : AndroidViewModel(applicatio
     }
     val track = _uiState.value.activeTrack ?: return
     if (player.playbackState == Player.STATE_READY || player.playbackState == Player.STATE_BUFFERING) {
+      ensurePlaybackServiceStarted()
       player.volume = baseDeckVolume()
       player.play()
     } else {
       loadAndPlay(track, _uiState.value.positionMs, autoPlay = true)
     }
   }
+
+  private fun ensurePlaybackServiceStarted() {
+    if (!playbackDecks.hasMediaSession) {
+      val app = getApplication<Application>()
+      app.startService(Intent(app, MornicaPlaybackService::class.java))
+    }
+  }
+
+  private fun OfflineTrack.toMediaItem(): MediaItem =
+    MediaItem.Builder()
+      .setMediaId(id)
+      .setUri(uri)
+      .setMediaMetadata(
+        MediaMetadata.Builder()
+          .setTitle(title)
+          .setArtist(artist)
+          .setAlbumTitle(album)
+          .build(),
+      )
+      .build()
 
   fun seekTo(positionMs: Long) {
     val clamped = positionMs.coerceIn(0L, _uiState.value.durationMs.coerceAtLeast(1_000L))
@@ -1671,13 +1699,18 @@ class MusicoletViewModel(application: Application) : AndroidViewModel(applicatio
   override fun onCleared() {
     super.onCleared()
     stopPositionLoop()
-    crossfadeJob?.cancel()
+    if (crossfadeJob?.isActive == true) {
+      crossfadeJob?.cancel()
+      standbyPlayer.pause()
+      player.volume = baseDeckVolume()
+    }
     sleepJob?.cancel()
     persistQueues()
     runCatching { audioEq?.release() }
     runCatching { bassBoost?.release() }
     runCatching { virtualizer?.release() }
     runCatching { loudnessEnhancer?.release() }
-    deckPlayers.forEach { runCatching { it.release() } }
+    playerListeners.forEach { (exo, listener) -> exo.removeListener(listener) }
+    playbackDecks.releaseOwner()
   }
 }

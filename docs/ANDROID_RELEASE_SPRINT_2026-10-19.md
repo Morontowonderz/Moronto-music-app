@@ -1,5 +1,7 @@
 # MORONTO MORNICA — October 19, 2026 Google Play Sprint
 
+> **ARCHIVED / SUPERSEDED:** This October 2026 plan contains an obsolete embedded-YouTube direction and stale checkout/toolchain claims. Do not execute it or treat it as current implementation evidence. Current policy and gates are in `docs/PRODUCT_SPEC.md`, `docs/agent-loop/MORNICA_NIGERIA_FIRST_STREAMING_OFFLINE_SPEC.md`, and root `INVENTORY.md`.
+>
 > Status: IMPLEMENTATION NOT YET VERIFIED. This is the execution contract, not proof that an app or Play release exists.
 
 ## Mission and precedence

@@ -1,4 +1,7 @@
 # Antigravity Implementation Prompts — MORONTO MORNICA
+
+> **ARCHIVED / SUPERSEDED:** These prompts contain obsolete web/Next.js and branch-specific Android directions. Do not use them as current instructions. Follow `AGENTS.md`, `.agents/skills/mornica-loop-engineering/SKILL.md`, root `INVENTORY.md`, and the active `docs/PRODUCT_SPEC.md`.
+
 These prompts are for running inside the **Moronto-music-app** working tree in Google Antigravity. The repository's branch and absolute path must be verified locally. Keep main unchanged until peer review.
 Model: Gemini 4 Argon High ONLY if offered and quota exists; otherwise Gemini 3.8 Flash Medium/High. Do not force an inaccessible model. Use /agents to inspect the custom roles, /goal for bounded goal-oriented work and /usage to inspect quotas.
 

@@ -150,6 +150,22 @@ class MusicoletEngineTest {
   }
 
   @Test
+  fun equalPowerCrossfadeGains_clampsProgressAndKeepsCombinedPowerConstant() {
+    val start = MusicoletEngine.equalPowerCrossfadeGains(0f)
+    assertEquals(1f, start.outgoing, 0.00001f)
+    assertEquals(0f, start.incoming, 0.00001f)
+
+    val middle = MusicoletEngine.equalPowerCrossfadeGains(0.5f)
+    assertEquals(1f, middle.outgoing * middle.outgoing + middle.incoming * middle.incoming, 0.00001f)
+
+    val end = MusicoletEngine.equalPowerCrossfadeGains(1f)
+    assertEquals(0f, end.outgoing, 0.00001f)
+    assertEquals(1f, end.incoming, 0.00001f)
+    assertEquals(start, MusicoletEngine.equalPowerCrossfadeGains(-1f))
+    assertEquals(end, MusicoletEngine.equalPowerCrossfadeGains(2f))
+  }
+
+  @Test
   fun eqPresetFullAccess_andFifthSessionRating_andSmartPlaylistsWork() {
     val now = 1_000_000L
     assertTrue(MusicoletEngine.isEqPresetAccessible("flat", isPro = false, rewardUnlockExpiresAtMs = null, nowMs = now))

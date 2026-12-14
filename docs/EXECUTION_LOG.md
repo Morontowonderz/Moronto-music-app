@@ -342,3 +342,88 @@ over the worktree index concurrently (exact external writer not identified).
 (`3b8a2577…`) intact; Mornica `app/src` clean vs HEAD; commit `825d91c` contains only the 4 wrapper
 files + ledger doc. Toolchain freeze unchanged. No secrets/credentials were involved.
 
+## 2026-12-14 — Phase 0 source inventory (current main checkout)
+
+Inventory recorded in root `INVENTORY.md`. Checkout observed at `main` / `bdc2b5c7be4941d7802683a2a4b3ca1acfad205a`;
+pre-existing dirty web-prototype files were preserved. Current Android source shows local URI import/playback,
+library and queue features, but no licensed catalog/rights/download path or foreground MediaSession service.
+No YouTube-related runtime references were found under `app/src` or `src`; older product/privacy/store docs
+still describe embeds and require reconciliation.
+
+**Verification state:** Android build, tests, lint and device checks **BLOCKED / NOT RUN** because Java,
+system Gradle, Android SDK, emulator and attached device are unavailable; `gradlew` is tracked non-executable.
+No APK or test pass is claimed. Inventory gate is awaiting owner acceptance; no feature code was changed.
+This entry is scoped to the current checkout; historical branch results remain branch-specific.
+
+## 2026-12-14 — Toolchain establishment and documentation reconciliation
+
+Current checkout remains `main` / `bdc2b5c7be4941d7802683a2a4b3ca1acfad205a`. The inventory was accepted
+with conditions. Pre-existing web-prototype changes were preserved. The toolchain baseline and
+documentation reconciliation are recorded here; subsequent native feature work is recorded below.
+
+- Installed Temurin JDK `21.0.13.1+2` under `~/.cache/mornica-android/jdks/` and Android SDK packages
+  under `~/.cache/mornica-android/sdk/` (API 36, Build Tools 36.0.0, Platform Tools 37.0.3, Emulator
+  37.3.10, Google APIs x86_64 image).
+- Verified Gradle wrapper 9.3.1 with the local JDK. Added the official distribution SHA-256
+  `b266d5ff6b90eada6dc3b20cb090e3731302e553a27c5d3e4df1f0d76beaff06` to
+  `gradle/wrapper/gradle-wrapper.properties` and made `gradlew` executable. The ignored
+  `local.properties` points Gradle to the local Android SDK.
+- `./gradlew --no-daemon :app:testDebugUnitTest :app:lintDebug :app:assembleDebug --console=plain` —
+  **PASS**. JUnit: 10 tests, 0 failures/errors. Lint: 0 errors, 43 warnings. APK:
+  `app/build/outputs/apk/debug/app-debug.apk`, SHA-256
+  `64ea371848c0a2e9cd7ff67dbb9e886fc8748c08e85cae6009895d211bbd52ae`.
+- Created API 36 AVD `mornica_loop2`. Emulator startup exited 139 with the prescribed
+  `swiftshader_indirect` configuration and again with supported `swiftshader` plus audio disabled.
+  No emulator device remained connected; device playback is **BLOCKED / NOT VERIFIED**.
+- Attempted
+  `:app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=com.shadowspark.morontomornica.LicensedCatalogPlaybackInstrumentedTest`.
+  Gradle could not resolve `com.android.tools.utp:android-test-plugin-host-additional-test-output:32.1.1`
+  because `dl.google.com` DNS lookup failed. The current checkout also has no Android instrumentation
+  source or matching test class, so licensed playback has no device-test evidence.
+- Reconciled active product, privacy, Play declaration, commercial-validation, rights-gate, and
+  decision guidance to the accepted external-only discovery direction and current-main evidence;
+  historical branch claims remain labeled historical.
+
+**Gate at this baseline:** local build toolchain **PASS** for unit tests, lint and APK assembly.
+Emulator and instrumented playback gate **BLOCKED**. At that point, the approved next native targets
+were equal-power crossfade and a local-audio MediaSession foreground service; their implementation
+and current evidence are recorded below. Catalog/download work remains blocked until a default-deny
+rights scaffold exists and is tested.
+
+## 2026-12-14 — Equal-power crossfade and MediaSession service
+
+Current checkout: `main` / `bdc2b5c7be4941d7802683a2a4b3ca1acfad205a`. Existing dirty web-prototype
+changes were preserved.
+
+- **Crossfade — IMPLEMENTED / UNIT-VERIFIED:** replaced linear deck-volume interpolation with
+  cosine/sine equal-power gains over the configured 0–12 second duration, retaining the existing
+  two-deck ExoPlayer design. `MusicoletEngineTest` now covers clamped endpoints and constant
+  combined power.
+- **MediaSession — IMPLEMENTED / BUILD-VERIFIED:** added `MornicaPlaybackService` and shared
+  `MornicaPlaybackDecks`; the session follows the active existing deck and exposes local-track
+  metadata and play/pause controls. Controllers cannot set or replace media items. Manifest includes
+  the Media3 service and media-playback foreground-service type/permissions.
+- **Documentation — RECONCILED:** inventory, privacy notice, Play declarations, current state, and
+  ADR-003 now distinguish implemented source from unverified device behavior. The four approved
+  supersession notices remain in place; historical text was retained.
+
+Verification:
+- `:app:testDebugUnitTest` — **PASS**, 11 tests / 0 failures.
+- `:app:lintDebug` — **PASS**, 0 errors / 44 warnings. The `ExportedService` warning is expected
+  for the exported MediaSession service; [Media3's official background-playback manifest example](https://developer.android.com/media/media3/session/background-playback)
+  uses `android:exported="true"` so system media controllers can connect.
+- `:app:assembleDebug` — **PASS**. APK:
+  `app/build/outputs/apk/debug/app-debug.apk`, SHA-256
+  `82a9ed4d12bb735e02d030d0f27d8012fe8564df9559e5b26ba9bdd636a8d02b`.
+- `aapt dump xmltree` — **PASS**; packaged APK contains both foreground-service permissions and
+  `MornicaPlaybackService` with the Media3 service action.
+- **Device verification — BLOCKED:** the `mornica_loop2` emulator previously exited 139 under both
+  software-renderer configurations; no device playback/background/notification behavior is claimed.
+  The connected instrumentation test is also unavailable in this checkout and its earlier attempt
+  could not resolve the Android test host artifact because of Google Maven DNS failure.
+
+**Four-item status:** toolchain baseline **DONE**; supersession documentation **DONE**; crossfade
+**DONE (unit-verified)**; MediaSession/foreground-service skeleton **DONE (build-verified)**.
+Device playback remains **BLOCKED / UNVERIFIED**. No licensed catalog, rights, streaming, or download
+implementation; no signing, release, deployment, merge, or Play Console action.
+
