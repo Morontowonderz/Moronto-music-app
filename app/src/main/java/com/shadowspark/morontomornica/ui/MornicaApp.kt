@@ -2116,30 +2116,34 @@ private fun EqualizerDialog(
               Slider(
                 value = cf.durationSec.toFloat(),
                 onValueChange = { v ->
-                  val sec = v.toInt()
-                  viewModel.updateCrossfade(cf.copy(enabled = sec > 0, durationSec = sec))
+                  val sec = (v + 0.5f).toInt().coerceIn(0, 12)
+                  if (sec != cf.durationSec) {
+                    viewModel.updateCrossfade(cf.copy(enabled = sec > 0, durationSec = sec))
+                  }
                 },
                 valueRange = 0f..12f,
+                steps = 11,
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                 colors = SliderDefaults.colors(thumbColor = MornicaCyan, activeTrackColor = MornicaCyan),
               )
               Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
               ) {
                 listOf(0, 2, 4, 6, 8, 12).forEach { sec ->
                   val selected = cf.durationSec == sec && (sec == 0 || cf.enabled)
                   Surface(
                     onClick = { viewModel.updateCrossfade(cf.copy(enabled = sec > 0, durationSec = sec)) },
-                    shape = RoundedCornerShape(8.dp),
+                    shape = RoundedCornerShape(12.dp),
                     color = if (selected) MornicaCyan else MornicaSlateHeader,
                     border = if (selected) null else BorderStroke(1.dp, MornicaSlateBorder),
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.weight(1f).heightIn(min = 48.dp),
                   ) {
-                    Box(modifier = Modifier.padding(vertical = 6.dp), contentAlignment = Alignment.Center) {
+                    Box(modifier = Modifier.heightIn(min = 48.dp), contentAlignment = Alignment.Center) {
                       Text(
                         "${sec}s",
-                        color = if (selected) Color(0xFF04130E) else MornicaTextMuted,
-                        fontSize = 11.sp,
+                        color = if (selected) Color(0xFF04130E) else MornicaTextLight,
+                        fontSize = 13.sp,
                         fontWeight = FontWeight.Bold,
                       )
                     }
