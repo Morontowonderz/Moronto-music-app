@@ -91,6 +91,7 @@ export interface MusicoletUiState {
   playlists: CustomPlaylist[];
   favoriteTrackIds: string[];
   isPlaying: boolean;
+  isBuffering: boolean;
   positionMs: number;
   durationMs: number;
   playbackRate: number;
@@ -101,7 +102,6 @@ export interface MusicoletUiState {
   sleepTimerMinutes: number | null;
   sleepTimerRemainingSec: number | null;
   isNowPlayingOpen: boolean;
-  nowPlayingTab: 'ARTWORK' | 'LYRICS' | 'QUEUE';
   isEqModalOpen: boolean;
   audioModalTab: 'EQUALIZER' | 'CROSSFADE';
   isSleepTimerModalOpen: boolean;
@@ -280,6 +280,7 @@ class MusicoletStore {
       playlists,
       favoriteTrackIds,
       isPlaying: false,
+      isBuffering: false,
       positionMs: activeQueue.positionMs,
       durationMs: activeTrack?.durationMs ?? 30_000,
       playbackRate: 1.0,
@@ -290,7 +291,6 @@ class MusicoletStore {
       sleepTimerMinutes: null,
       sleepTimerRemainingSec: null,
       isNowPlayingOpen: false,
-      nowPlayingTab: 'ARTWORK',
       isEqModalOpen: false,
       audioModalTab: 'EQUALIZER',
       isSleepTimerModalOpen: false,
@@ -333,6 +333,9 @@ class MusicoletStore {
           this.persistQueues();
         }
       },
+      onBufferingChange: (isBuffering) => {
+        this.setState((prev) => ({ ...prev, isBuffering }));
+      },
       onTimeUpdate: (positionMs, durationMs) => {
         this.setState((prev) => {
           const nextDur = durationMs > 0 ? durationMs : prev.durationMs;
@@ -373,6 +376,7 @@ class MusicoletStore {
         this.setState((prev) => ({
           ...prev,
           isPlaying: false,
+          isBuffering: false,
           statusMessage: msg,
         }));
       },
@@ -525,10 +529,6 @@ class MusicoletStore {
 
   setNowPlayingOpen(open: boolean): void {
     this.setState((prev) => ({ ...prev, isNowPlayingOpen: open }));
-  }
-
-  setNowPlayingTab(tab: 'ARTWORK' | 'LYRICS' | 'QUEUE'): void {
-    this.setState((prev) => ({ ...prev, nowPlayingTab: tab }));
   }
 
   setEqModalOpen(

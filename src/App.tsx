@@ -218,7 +218,7 @@ export function App() {
         aria-label="Add audio files from device"
       />
 
-      <main className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-5 pb-28 space-y-6">
+      <main className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-5 pb-[calc(8rem+env(safe-area-inset-bottom))] space-y-6">
         {/* Scrollable Single-Line Navigation Tab Strip */}
         <nav
           aria-label="Moronto Music sections"

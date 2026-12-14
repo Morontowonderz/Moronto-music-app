@@ -94,13 +94,13 @@ export function AuthGateScreen() {
 
   return (
     <div
-      className="min-h-screen bg-[var(--mornica-midnight-bg)] text-[#F4FAFE] flex items-center justify-center p-4 sm:p-6"
+      className="min-h-screen bg-[var(--mornica-midnight-bg)] text-[var(--mornica-text-light)] flex items-center justify-center p-4 sm:p-6"
       style={{
         backgroundImage:
-          'radial-gradient(circle at 20% 10%, rgba(18, 217, 161, 0.10), transparent 45%), radial-gradient(circle at 80% 85%, rgba(32, 182, 235, 0.08), transparent 40%)',
+          'radial-gradient(circle at 0% 0%, rgba(18, 217, 161, 0.12), transparent 42%), radial-gradient(circle at 100% 100%, rgba(32, 182, 235, 0.10), transparent 42%)',
       }}
     >
-      <div className="w-full max-w-4xl grid grid-cols-1 lg:grid-cols-12 rounded-3xl overflow-hidden bg-[var(--mornica-slate-header)] border border-[var(--mornica-slate-border)]">
+      <div className="w-full max-w-4xl grid grid-cols-1 lg:grid-cols-12 rounded-[1.5rem] overflow-hidden bg-[var(--mornica-slate-header)] border border-[var(--mornica-slate-border)]">
         {/* Left Studio Value Panel */}
         <section className="order-2 lg:order-1 lg:col-span-5 bg-[var(--mornica-slate-card)] border-b lg:border-b-0 lg:border-r border-[var(--mornica-slate-border)] p-6 sm:p-8 flex flex-col justify-between gap-6">
           <div className="space-y-4">
@@ -109,7 +109,7 @@ export function AuthGateScreen() {
                 <Music className="w-5 h-5 text-[var(--mornica-emerald)]" aria-hidden="true" />
               </div>
               <div>
-                <div className="text-lg font-extrabold tracking-tight text-[#F4FAFE]">
+                <div className="text-lg font-extrabold tracking-tight text-[var(--mornica-text-light)]">
                   Moronto Music
                 </div>
                 <div className="text-[11px] font-semibold text-[var(--mornica-emerald)]">
@@ -118,25 +118,25 @@ export function AuthGateScreen() {
               </div>
             </div>
 
-            <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-[#F4FAFE] leading-tight text-balance">
-              Create your listener account to enter the studio.
+            <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-[var(--mornica-text-light)] leading-tight text-balance">
+              Your offline music studio starts here.
             </h1>
 
-            <p className="text-xs sm:text-sm text-[#A5B6CA] leading-relaxed">
-              Authenticate once with Google or any email provider to unlock full
-              access to every offline tool, sync your theme &amp; language, and
-              reserve your spot for upcoming Pro Global Streaming.
+            <p className="text-sm text-[var(--mornica-text-muted)] leading-relaxed">
+              Create an account or sign in to sync your theme and language.
+              Imported audio stays in this browser, ready for offline listening.
             </p>
           </div>
 
-          <ul className="space-y-2.5 text-xs text-[#F4FAFE]/90">
+          <ul className="space-y-3 text-sm text-[var(--mornica-text-light)]">
             <li className="flex items-start gap-2">
               <SlidersHorizontal
                 className="w-4 h-4 text-[var(--mornica-emerald)] shrink-0 mt-0.5"
                 aria-hidden="true"
               />
               <span>
-                10-Band EQ (Afrobeats Bass, Amapiano Log Drum, Gospel, Highlife, Flat) &amp; 0–12s Crossfade unlocked for everyone
+                10-band EQ and 0–12s crossfade for Afrobeats, Amapiano, Gospel,
+                and Highlife
               </span>
             </li>
             <li className="flex items-start gap-2">
@@ -145,16 +145,16 @@ export function AuthGateScreen() {
                 aria-hidden="true"
               />
               <span>
-                Zero ads, 20 resumable queues, Sleep Timer, &amp; all 4 Studio Themes
+                20 resumable queues, a sleep timer, and four studio themes
               </span>
             </li>
             <li className="flex items-start gap-2">
               <ShieldCheck
-                className="w-4 h-4 text-[#FFBE55] shrink-0 mt-0.5"
+                className="w-4 h-4 text-[var(--mornica-amber-start)] shrink-0 mt-0.5"
                 aria-hidden="true"
               />
               <span>
-                Includes funny Naija Pidgin offline audio guide &amp; direct Support Desk
+                Naija Pidgin audio guide and help importing your own music
               </span>
             </li>
           </ul>
@@ -165,11 +165,21 @@ export function AuthGateScreen() {
           aria-label="Account Authentication"
           className="order-1 lg:order-2 lg:col-span-7 p-6 sm:p-8 space-y-5"
         >
+          <div className="space-y-1">
+            <h2 className="text-lg font-extrabold tracking-tight text-[var(--mornica-text-light)]">
+              Open your Offline Audio Studio
+            </h2>
+            <p className="text-sm leading-relaxed text-[var(--mornica-text-muted)]">
+              Your imported music stays on this device. Your studio language
+              and theme can sync with your account.
+            </p>
+          </div>
+
           {/* Mode Switcher */}
           <div
             role="tablist"
             aria-label="Authentication mode"
-            className="grid grid-cols-2 p-1 rounded-xl bg-[var(--mornica-slate-card)] border border-[var(--mornica-slate-border)]"
+            className="grid grid-cols-2 p-1 rounded-full bg-[var(--mornica-slate-card)] border border-[var(--mornica-slate-border)]"
           >
             <button
               type="button"
@@ -180,10 +190,10 @@ export function AuthGateScreen() {
                 setError(null);
                 setNotice(null);
               }}
-              className={`py-2.5 rounded-lg text-xs font-bold transition-colors ${
+              className={`min-h-[46px] px-3 rounded-full text-sm font-bold transition-colors ${
                 mode === 'signup'
-                  ? 'bg-[var(--mornica-emerald)] text-[#04130E]'
-                  : 'text-[#A5B6CA] hover:text-[#F4FAFE]'
+                  ? 'bg-[var(--mornica-emerald)] text-[#071321]'
+                  : 'text-[var(--mornica-text-muted)] hover:text-[var(--mornica-text-light)]'
               }`}
             >
               Create Account
@@ -197,10 +207,10 @@ export function AuthGateScreen() {
                 setError(null);
                 setNotice(null);
               }}
-              className={`py-2.5 rounded-lg text-xs font-bold transition-colors ${
+              className={`min-h-[46px] px-3 rounded-full text-sm font-bold transition-colors ${
                 mode === 'signin'
-                  ? 'bg-[var(--mornica-cyan)] text-[#071321]'
-                  : 'text-[#A5B6CA] hover:text-[#F4FAFE]'
+                  ? 'bg-[var(--mornica-emerald)] text-[#071321]'
+                  : 'text-[var(--mornica-text-muted)] hover:text-[var(--mornica-text-light)]'
               }`}
             >
               Sign In
@@ -213,7 +223,7 @@ export function AuthGateScreen() {
             disabled={busy}
             onClick={() => void handleGoogleSignIn()}
             data-testid="auth-google-btn"
-            className="w-full min-h-[46px] px-4 py-2.5 rounded-xl bg-[#F4FAFE] hover:bg-white text-[#071321] text-xs sm:text-sm font-extrabold flex items-center justify-center gap-2.5 transition-colors disabled:opacity-50"
+            className="w-full min-h-[46px] px-4 py-2.5 rounded-xl bg-[var(--mornica-text-light)] hover:brightness-105 text-[#071321] text-sm font-extrabold flex items-center justify-center gap-2.5 transition-[filter] disabled:opacity-50"
           >
             <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
               <path
@@ -238,7 +248,7 @@ export function AuthGateScreen() {
 
           <div className="flex items-center gap-3">
             <div className="h-px flex-1 bg-[var(--mornica-slate-border)]" />
-            <span className="text-[11px] font-semibold text-[#A5B6CA]">
+            <span className="text-xs font-semibold text-[var(--mornica-text-muted)]">
               Or use any email provider
             </span>
             <div className="h-px flex-1 bg-[var(--mornica-slate-border)]" />
@@ -249,22 +259,24 @@ export function AuthGateScreen() {
               <div className="space-y-1">
                 <label
                   htmlFor="auth-display-name"
-                  className="text-xs font-bold text-[#F4FAFE]"
+                  className="text-sm font-bold text-[var(--mornica-text-light)]"
                 >
                   Your Name
                 </label>
                 <div className="relative">
                   <UserPlus
-                    className="w-4 h-4 text-[#A5B6CA] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+                    className="w-4 h-4 text-[var(--mornica-text-muted)] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
                     aria-hidden="true"
                   />
                   <input
                     id="auth-display-name"
                     type="text"
+                    autoComplete="name"
+                    autoCapitalize="words"
                     value={displayName}
                     onChange={(e) => setDisplayName(e.target.value)}
                     placeholder="e.g. Chinedu Okeke"
-                    className="w-full h-11 pl-10 pr-3.5 rounded-xl bg-[var(--mornica-slate-card)] border border-[var(--mornica-slate-border)] focus:border-[var(--mornica-emerald)] focus:outline-none text-sm text-[#F4FAFE]"
+                    className="w-full min-h-[46px] px-3.5 pl-10 rounded-xl bg-[var(--mornica-slate-card)] border border-[var(--mornica-slate-border)] focus:border-[var(--mornica-emerald)] focus:outline-none text-sm text-[var(--mornica-text-light)] placeholder:text-[var(--mornica-text-muted)]"
                   />
                 </div>
               </div>
@@ -273,22 +285,23 @@ export function AuthGateScreen() {
             <div className="space-y-1">
               <label
                 htmlFor="auth-email"
-                className="text-xs font-bold text-[#F4FAFE]"
+                className="text-sm font-bold text-[var(--mornica-text-light)]"
               >
-                Email Address (Gmail, Yahoo, Outlook, Custom)
+                Email address
               </label>
               <div className="relative">
                 <Mail
-                  className="w-4 h-4 text-[#A5B6CA] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+                  className="w-4 h-4 text-[var(--mornica-text-muted)] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
                   aria-hidden="true"
                 />
                 <input
                   id="auth-email"
                   type="email"
+                  autoComplete="email"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="you@domain.com"
-                  className="w-full h-11 pl-10 pr-3.5 rounded-xl bg-[var(--mornica-slate-card)] border border-[var(--mornica-slate-border)] focus:border-[var(--mornica-emerald)] focus:outline-none text-sm text-[#F4FAFE]"
+                  className="w-full min-h-[46px] px-3.5 pl-10 rounded-xl bg-[var(--mornica-slate-card)] border border-[var(--mornica-slate-border)] focus:border-[var(--mornica-emerald)] focus:outline-none text-sm text-[var(--mornica-text-light)] placeholder:text-[var(--mornica-text-muted)]"
                 />
               </div>
             </div>
@@ -298,7 +311,7 @@ export function AuthGateScreen() {
                 <div className="flex items-center justify-between">
                   <label
                     htmlFor="auth-password"
-                    className="text-xs font-bold text-[#F4FAFE]"
+                    className="text-sm font-bold text-[var(--mornica-text-light)]"
                   >
                     Password
                   </label>
@@ -310,7 +323,7 @@ export function AuthGateScreen() {
                         setError(null);
                         setNotice(null);
                       }}
-                      className="text-[11px] font-semibold text-[var(--mornica-cyan)] hover:underline"
+                      className="min-h-[46px] px-2 text-sm font-semibold text-[var(--mornica-emerald)] hover:underline"
                     >
                       Forgot password?
                     </button>
@@ -318,16 +331,17 @@ export function AuthGateScreen() {
                 </div>
                 <div className="relative">
                   <Lock
-                    className="w-4 h-4 text-[#A5B6CA] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+                    className="w-4 h-4 text-[var(--mornica-text-muted)] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
                     aria-hidden="true"
                   />
                   <input
                     id="auth-password"
                     type="password"
+                    autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     placeholder="At least 6 characters"
-                    className="w-full h-11 pl-10 pr-3.5 rounded-xl bg-[var(--mornica-slate-card)] border border-[var(--mornica-slate-border)] focus:border-[var(--mornica-emerald)] focus:outline-none text-sm text-[#F4FAFE]"
+                    className="w-full min-h-[46px] px-3.5 pl-10 rounded-xl bg-[var(--mornica-slate-card)] border border-[var(--mornica-slate-border)] focus:border-[var(--mornica-emerald)] focus:outline-none text-sm text-[var(--mornica-text-light)] placeholder:text-[var(--mornica-text-muted)]"
                   />
                 </div>
               </div>
@@ -337,7 +351,7 @@ export function AuthGateScreen() {
               <p
                 role="alert"
                 data-testid="auth-error-banner"
-                className="rounded-xl bg-[#FF6479]/15 border border-[#FF6479]/50 px-3.5 py-2.5 text-xs font-semibold text-[#FF8A9A] leading-relaxed"
+                className="rounded-xl bg-[var(--mornica-danger-red)]/15 border border-[var(--mornica-danger-red)]/50 px-3.5 py-2.5 text-sm font-semibold text-[var(--mornica-danger-red)] leading-relaxed"
               >
                 {error}
               </p>
@@ -346,7 +360,7 @@ export function AuthGateScreen() {
             {notice && (
               <p
                 role="status"
-                className="rounded-xl bg-[var(--mornica-emerald)]/15 border border-[var(--mornica-emerald)]/50 px-3.5 py-2.5 text-xs font-semibold text-[var(--mornica-emerald)] leading-relaxed"
+                className="rounded-xl bg-[var(--mornica-emerald)]/15 border border-[var(--mornica-emerald)]/50 px-3.5 py-2.5 text-sm font-semibold text-[var(--mornica-emerald)] leading-relaxed"
               >
                 {notice}
               </p>
@@ -356,7 +370,7 @@ export function AuthGateScreen() {
               type="submit"
               disabled={busy}
               data-testid="auth-submit-btn"
-              className="w-full min-h-[46px] px-5 py-2.5 rounded-xl mornica-amber-gradient text-[#0B101B] text-xs sm:text-sm font-extrabold inline-flex items-center justify-center gap-2 hover:brightness-105 disabled:opacity-50"
+              className="w-full min-h-[46px] px-5 py-2.5 rounded-xl mornica-amber-gradient text-[var(--mornica-midnight-bg)] text-sm font-extrabold inline-flex items-center justify-center gap-2 hover:brightness-105 disabled:opacity-50"
             >
               {mode === 'reset' && <KeyRound className="w-4 h-4" aria-hidden="true" />}
               <span>
@@ -378,7 +392,7 @@ export function AuthGateScreen() {
                   setError(null);
                   setNotice(null);
                 }}
-                className="w-full text-center text-xs font-semibold text-[#A5B6CA] hover:text-[#F4FAFE]"
+                className="w-full min-h-[46px] text-center text-sm font-semibold text-[var(--mornica-text-muted)] hover:text-[var(--mornica-text-light)]"
               >
                 Back to Sign In
               </button>

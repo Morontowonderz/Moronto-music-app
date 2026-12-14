@@ -331,7 +331,12 @@ export function MusicoletHeader({ uiState }: MusicoletHeaderProps) {
       {uiState.statusMessage && (
         <div className="bg-[var(--mornica-slate-header)] border-t border-[var(--mornica-slate-border)]/60">
           <div className="max-w-6xl mx-auto px-4 sm:px-6 py-2 flex items-center justify-between gap-3">
-            <p className="text-xs font-medium text-[#FFBE55]">
+            <p
+              role="status"
+              aria-live="polite"
+              aria-atomic="true"
+              className="text-xs font-medium text-[#FFBE55]"
+            >
               {uiState.statusMessage}
             </p>
             <button

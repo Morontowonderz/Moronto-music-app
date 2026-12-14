@@ -10,6 +10,7 @@ const EQ_FREQUENCIES = EQ_BAND_FREQUENCIES;
 
 export interface WebAudioCallbacks {
   onPlayingChange: (isPlaying: boolean) => void;
+  onBufferingChange: (isBuffering: boolean) => void;
   onTimeUpdate: (positionMs: number, durationMs: number) => void;
   onNearEnd: () => void;
   onEnded: () => void;
@@ -21,6 +22,32 @@ export interface WebAudioCallbacks {
 
 function dbToLinearGain(db: number): number {
   return Math.pow(10, db / 20);
+}
+
+export function createEqualPowerCrossfadeCurves(
+  steps: number = 64,
+): [Float32Array, Float32Array] {
+  const segmentCount = Math.max(1, Math.floor(steps));
+  const outgoing = new Float32Array(segmentCount + 1);
+  const incoming = new Float32Array(segmentCount + 1);
+
+  for (let i = 0; i <= segmentCount; i++) {
+    const progress = i / segmentCount;
+    outgoing[i] = Math.cos((progress * Math.PI) / 2);
+    incoming[i] = Math.sin((progress * Math.PI) / 2);
+  }
+
+  outgoing[0] = 1;
+  incoming[0] = 0;
+  outgoing[segmentCount] = 0;
+  incoming[segmentCount] = 1;
+  return [outgoing, incoming];
+}
+
+interface MediaSessionMetadata {
+  title: string;
+  artist: string;
+  album: string;
 }
 
 export class WebAudioPlayer {
@@ -38,6 +65,7 @@ export class WebAudioPlayer {
   private crossfadeSettings: CrossfadeSettings = DEFAULT_CROSSFADE_SETTINGS;
   private outgoingStopTimer: number | null = null;
   private fallbackFadeTimers: number[] = [];
+  private pendingMediaSessionMetadata: MediaSessionMetadata | null = null;
   private callbacks: WebAudioCallbacks | null = null;
 
   constructor() {
@@ -48,18 +76,35 @@ export class WebAudioPlayer {
 
       deck.addEventListener('playing', () => {
         if (this.activeDeckIndex === idx) {
+          this.setMediaSessionPlaybackState('playing');
+          this.callbacks?.onBufferingChange(false);
           this.callbacks?.onPlayingChange(true);
+        }
+      });
+
+      deck.addEventListener('waiting', () => {
+        if (this.activeDeckIndex === idx && !deck.paused) {
+          this.callbacks?.onBufferingChange(true);
+        }
+      });
+
+      deck.addEventListener('canplay', () => {
+        if (this.activeDeckIndex === idx) {
+          this.callbacks?.onBufferingChange(false);
         }
       });
 
       deck.addEventListener('pause', () => {
         if (this.activeDeckIndex === idx) {
+          this.setMediaSessionPlaybackState('paused');
+          this.callbacks?.onBufferingChange(false);
           this.callbacks?.onPlayingChange(false);
         }
       });
 
       deck.addEventListener('ended', () => {
         if (this.activeDeckIndex === idx) {
+          this.setMediaSessionPlaybackState('paused');
           this.callbacks?.onEnded();
         }
       });
@@ -88,6 +133,7 @@ export class WebAudioPlayer {
         const durMs = Number.isFinite(deck.duration)
           ? Math.round(deck.duration * 1000)
           : 0;
+        this.updateMediaSessionPosition(posMs, durMs);
         this.callbacks?.onTimeUpdate(posMs, durMs);
 
         if (
@@ -106,6 +152,8 @@ export class WebAudioPlayer {
 
       deck.addEventListener('error', () => {
         if (this.activeDeckIndex === idx) {
+          this.setMediaSessionPlaybackState('paused');
+          this.callbacks?.onBufferingChange(false);
           this.callbacks?.onError('Unable to decode this local audio file.');
         }
       });
@@ -261,6 +309,12 @@ export class WebAudioPlayer {
     const safeRate = Math.max(0.5, Math.min(2.0, rate));
     this.decks[0].playbackRate = safeRate;
     this.decks[1].playbackRate = safeRate;
+    this.updateMediaSessionPosition(
+      Math.round(this.activeDeck.currentTime * 1000),
+      Number.isFinite(this.activeDeck.duration)
+        ? Math.round(this.activeDeck.duration * 1000)
+        : 0,
+    );
   }
 
   private clearFadeTimers(): void {
@@ -272,6 +326,29 @@ export class WebAudioPlayer {
       window.clearInterval(id);
     }
     this.fallbackFadeTimers = [];
+  }
+
+  private cancelFadeAndSnapToActiveDeck(): void {
+    this.clearFadeTimers();
+    const pendingMetadata = this.pendingMediaSessionMetadata;
+    this.pendingMediaSessionMetadata = null;
+    const inactiveIndex: 0 | 1 = this.activeDeckIndex === 0 ? 1 : 0;
+    const inactiveDeck = this.decks[inactiveIndex];
+    const now = this.audioCtx?.currentTime ?? 0;
+
+    if (this.audioCtx && this.deckGains) {
+      for (const deckGain of this.deckGains) {
+        deckGain.gain.cancelScheduledValues(now);
+      }
+      this.deckGains[this.activeDeckIndex].gain.setValueAtTime(1, now);
+      this.deckGains[inactiveIndex].gain.setValueAtTime(0, now);
+    }
+
+    inactiveDeck.pause();
+    inactiveDeck.currentTime = 0;
+    this.decks[0].volume = 1;
+    this.decks[1].volume = 1;
+    if (pendingMetadata) this.updateMediaSession(pendingMetadata);
   }
 
   private stopDeckImmediate(idx: 0 | 1): void {
@@ -299,7 +376,7 @@ export class WebAudioPlayer {
       void this.audioCtx.resume().catch(() => {});
     }
 
-    this.clearFadeTimers();
+    this.cancelFadeAndSnapToActiveDeck();
     this.nearEndFired = false;
 
     const outgoingIdx = this.activeDeckIndex;
@@ -314,29 +391,31 @@ export class WebAudioPlayer {
 
       this.prepareDeck(incomingDeck, incomingIdx, uri, startPositionMs, playbackRate);
 
-      const fadeSec = Math.max(0.5, crossfadeDurationSec);
+      const fadeSec = Math.min(12, Math.max(0, crossfadeDurationSec));
+      const [outgoingCurve, incomingCurve] =
+        createEqualPowerCrossfadeCurves(
+          Math.max(32, Math.ceil(fadeSec * 60)),
+        );
+      this.pendingMediaSessionMetadata = metadata;
       if (this.audioCtx && this.deckGains) {
         const now = this.audioCtx.currentTime;
         const outGain = this.deckGains[outgoingIdx].gain;
         const inGain = this.deckGains[incomingIdx].gain;
         outGain.cancelScheduledValues(now);
         inGain.cancelScheduledValues(now);
-        outGain.setValueAtTime(outGain.value, now);
-        outGain.linearRampToValueAtTime(0, now + fadeSec);
-        inGain.setValueAtTime(0.001, now);
-        inGain.linearRampToValueAtTime(1, now + fadeSec);
+        outGain.setValueCurveAtTime(outgoingCurve, now, fadeSec);
+        inGain.setValueCurveAtTime(incomingCurve, now, fadeSec);
         incomingDeck.volume = 1;
       } else {
-        // Fallback element-volume crossfade
         incomingDeck.volume = 0;
-        const steps = Math.max(8, Math.round(fadeSec * 15));
+        const steps = outgoingCurve.length - 1;
         let step = 0;
         const stepMs = (fadeSec * 1000) / steps;
         const timerId = window.setInterval(() => {
           step++;
-          const ratio = Math.min(1, step / steps);
-          outgoingDeck.volume = Math.max(0, 1 - ratio);
-          incomingDeck.volume = ratio;
+          const curveIndex = Math.min(step, steps);
+          outgoingDeck.volume = outgoingCurve[curveIndex];
+          incomingDeck.volume = incomingCurve[curveIndex];
           if (step >= steps) {
             window.clearInterval(timerId);
           }
@@ -345,11 +424,20 @@ export class WebAudioPlayer {
       }
 
       this.outgoingStopTimer = window.setTimeout(() => {
+        incomingDeck.volume = 1;
+        if (this.audioCtx && this.deckGains) {
+          const now = this.audioCtx.currentTime;
+          this.deckGains[outgoingIdx].gain.cancelScheduledValues(now);
+          this.deckGains[incomingIdx].gain.cancelScheduledValues(now);
+          this.deckGains[outgoingIdx].gain.setValueAtTime(0, now);
+          this.deckGains[incomingIdx].gain.setValueAtTime(1, now);
+        }
         this.stopDeckImmediate(outgoingIdx);
         this.outgoingStopTimer = null;
-      }, fadeSec * 1000 + 80);
+        this.pendingMediaSessionMetadata = null;
+        this.updateMediaSession(metadata);
+      }, fadeSec * 1000 + 50);
 
-      this.updateMediaSession(metadata);
       incomingDeck.play().catch(() => {
         this.callbacks?.onPlayingChange(false);
       });
@@ -398,11 +486,7 @@ export class WebAudioPlayer {
     }
   }
 
-  private updateMediaSession(metadata: {
-    title: string;
-    artist: string;
-    album: string;
-  }): void {
+  private updateMediaSession(metadata: MediaSessionMetadata): void {
     if ('mediaSession' in navigator && 'MediaMetadata' in window) {
       navigator.mediaSession.metadata = new MediaMetadata({
         title: metadata.title,
@@ -410,6 +494,34 @@ export class WebAudioPlayer {
         album: metadata.album,
       });
     }
+  }
+
+  private setMediaSessionPlaybackState(state: 'playing' | 'paused'): void {
+    if ('mediaSession' in navigator) {
+      navigator.mediaSession.playbackState = state;
+    }
+  }
+
+  private updateMediaSessionPosition(
+    positionMs: number,
+    durationMs: number,
+  ): void {
+    if (
+      !('mediaSession' in navigator) ||
+      typeof navigator.mediaSession.setPositionState !== 'function' ||
+      !Number.isFinite(durationMs) ||
+      durationMs <= 0
+    ) {
+      return;
+    }
+
+    const duration = durationMs / 1000;
+    const position = Math.min(duration, Math.max(0, positionMs / 1000));
+    navigator.mediaSession.setPositionState({
+      duration,
+      position,
+      playbackRate: this.activeDeck.playbackRate,
+    });
   }
 
   resume(): void {
@@ -422,25 +534,20 @@ export class WebAudioPlayer {
   }
 
   pause(): void {
-    this.clearFadeTimers();
+    this.cancelFadeAndSnapToActiveDeck();
     this.decks[0].pause();
     this.decks[1].pause();
-    if (this.audioCtx && this.deckGains) {
-      const now = this.audioCtx.currentTime;
-      this.deckGains[0].gain.setValueAtTime(
-        this.activeDeckIndex === 0 ? 1 : 0,
-        now,
-      );
-      this.deckGains[1].gain.setValueAtTime(
-        this.activeDeckIndex === 1 ? 1 : 0,
-        now,
-      );
-    }
-    this.activeDeck.volume = 1;
   }
 
   seekTo(positionMs: number): void {
+    this.cancelFadeAndSnapToActiveDeck();
     this.nearEndFired = false;
     this.activeDeck.currentTime = Math.max(0, positionMs / 1000);
+    this.updateMediaSessionPosition(
+      Math.round(this.activeDeck.currentTime * 1000),
+      Number.isFinite(this.activeDeck.duration)
+        ? Math.round(this.activeDeck.duration * 1000)
+        : 0,
+    );
   }
 }

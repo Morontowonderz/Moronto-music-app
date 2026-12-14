@@ -448,7 +448,7 @@ export function EqualizerModal({ uiState }: ModalsProps) {
   );
 }
 
-const SLEEP_OPTIONS = [5, 15, 30, 45, 60] as const;
+const SLEEP_OPTIONS = [15, 30, 45, 60] as const;
 
 export function SleepTimerModal({ uiState }: ModalsProps) {
   if (!uiState.isSleepTimerModalOpen) return null;
@@ -463,9 +463,12 @@ export function SleepTimerModal({ uiState }: ModalsProps) {
           musicoletStore.setSleepTimerModalOpen(false);
         }
       }}
-      className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4"
+      className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-end justify-center sm:items-center sm:p-4"
     >
-      <div className="w-full max-w-sm rounded-3xl bg-[var(--mornica-slate-header)] border border-[var(--mornica-slate-border)] p-5 space-y-4">
+      <div
+        className="w-full max-w-sm rounded-t-3xl sm:rounded-3xl bg-[var(--mornica-slate-header)] border border-[var(--mornica-slate-border)] p-5 space-y-4"
+        style={{ paddingBottom: 'calc(20px + env(safe-area-inset-bottom))' }}
+      >
         <div className="flex items-center justify-between">
           <div>
             <h2 className="text-lg font-bold text-[#F4FAFE]">Sleep Timer</h2>
@@ -477,15 +480,21 @@ export function SleepTimerModal({ uiState }: ModalsProps) {
             type="button"
             onClick={() => musicoletStore.setSleepTimerModalOpen(false)}
             aria-label="Close Sleep Timer"
-            className="p-2 rounded-xl text-[#A5B6CA] hover:text-[#F4FAFE] hover:bg-[var(--mornica-slate-card)]"
+            className="min-w-[46px] min-h-[46px] flex items-center justify-center rounded-xl text-[var(--mornica-text-muted)] hover:text-[var(--mornica-text-light)] hover:bg-[var(--mornica-slate-card)]"
           >
             <X className="w-5 h-5" aria-hidden="true" />
           </button>
         </div>
 
-        <p className="text-xs text-[#A5B6CA]">
+        <p className="text-sm text-[var(--mornica-text-muted)]">
           Automatically pause offline audio playback after a countdown.
         </p>
+
+        {uiState.sleepTimerRemainingSec !== null && (
+          <p className="text-sm font-semibold text-[var(--mornica-emerald)]">
+            Timer active · {formatDurationMs(uiState.sleepTimerRemainingSec * 1000)} remaining
+          </p>
+        )}
 
         <div className="grid grid-cols-3 gap-2">
           {SLEEP_OPTIONS.map((mins) => (
@@ -493,10 +502,10 @@ export function SleepTimerModal({ uiState }: ModalsProps) {
               key={mins}
               type="button"
               onClick={() => musicoletStore.setSleepTimer(mins)}
-              className={`min-h-[44px] rounded-xl text-sm font-bold font-tabular transition-colors ${
+              className={`min-h-[46px] rounded-xl text-sm font-bold font-tabular transition-colors ${
                 uiState.sleepTimerMinutes === mins
-                  ? 'bg-[#FFBE55] text-[#071321]'
-                  : 'bg-[var(--mornica-slate-card)] border border-[var(--mornica-slate-border)] text-[#F4FAFE] hover:border-[#FFBE55]'
+                  ? 'bg-[var(--mornica-emerald)] text-[var(--mornica-midnight-bg)]'
+                  : 'bg-[var(--mornica-slate-card)] border border-[var(--mornica-slate-border)] text-[var(--mornica-text-light)] hover:border-[var(--mornica-emerald)]'
               }`}
             >
               {mins} min
@@ -508,7 +517,7 @@ export function SleepTimerModal({ uiState }: ModalsProps) {
               musicoletStore.setSleepTimer(null);
               musicoletStore.setSleepTimerModalOpen(false);
             }}
-            className="min-h-[44px] rounded-xl text-sm font-bold bg-[var(--mornica-slate-card)] border border-[var(--mornica-slate-border)] text-[#FF6479] hover:border-[#FF6479]"
+            className="min-h-[46px] rounded-xl text-sm font-bold bg-[var(--mornica-slate-card)] border border-[var(--mornica-slate-border)] text-[var(--mornica-danger-red)] hover:border-[var(--mornica-danger-red)]"
           >
             Turn Off
           </button>
