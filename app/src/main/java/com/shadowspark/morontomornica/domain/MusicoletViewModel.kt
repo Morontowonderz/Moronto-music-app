@@ -981,6 +981,10 @@ class MusicoletViewModel(application: Application) : AndroidViewModel(applicatio
     player.playWhenReady = autoPlay
   }
 
+  private companion object {
+    const val CROSSFADE_TAG = "MornicaCrossfade"
+  }
+
   private fun crossfadeToTrack(track: OfflineTrack, startPositionMs: Long) {
     ensurePlaybackServiceStarted()
     crossfadeJob?.cancel()
@@ -1005,6 +1009,8 @@ class MusicoletViewModel(application: Application) : AndroidViewModel(applicatio
     crossfadeJob = viewModelScope.launch {
       val stepMs = 40L
       val steps = (overlapMs / stepMs).toInt().coerceAtLeast(1)
+      val startedAt = android.os.SystemClock.elapsedRealtime()
+      Log.d(CROSSFADE_TAG, "start overlapMs=" + overlapMs + " steps=" + steps + " to=" + track.id)
       // Gains are relative to the live base volume (EQ preamp x focus duck), so a duck that starts or
       // ends mid-crossfade scales both decks together and the equal-power balance is preserved.
       val outgoingRel = (outgoing.volume / baseDeckVolume().coerceAtLeast(0.01f)).coerceIn(0f, 1f)
@@ -1021,6 +1027,7 @@ class MusicoletViewModel(application: Application) : AndroidViewModel(applicatio
       outgoing.seekTo(0L)
       outgoing.volume = finalVol
       incoming.volume = finalVol
+      Log.d(CROSSFADE_TAG, "done overlapMs=" + overlapMs + " elapsedMs=" + (android.os.SystemClock.elapsedRealtime() - startedAt))
     }
   }
 
