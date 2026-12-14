@@ -1,5 +1,6 @@
 package com.shadowspark.morontomornica.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.LinearEasing
@@ -8,6 +9,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -22,6 +24,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
@@ -96,6 +99,7 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -109,14 +113,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import com.shadowspark.morontomornica.domain.MusicoletEngine
 import com.shadowspark.morontomornica.domain.MusicoletUiState
 import com.shadowspark.morontomornica.domain.MusicoletViewModel
@@ -124,8 +127,8 @@ import com.shadowspark.morontomornica.domain.TrackTagPatch
 import com.shadowspark.morontomornica.i18n.AppLanguage
 import com.shadowspark.morontomornica.i18n.MorontoLocalizedStrings
 import com.shadowspark.morontomornica.i18n.morontoStringsFor
-import com.shadowspark.morontomornica.model.BLOG_PREVIEW_POSTS
 import com.shadowspark.morontomornica.model.AUDIO_IMPORT_MIME_TYPES
+import com.shadowspark.morontomornica.model.BLOG_PREVIEW_POSTS
 import com.shadowspark.morontomornica.model.EQ_BAND_LABELS
 import com.shadowspark.morontomornica.model.EQ_PRESETS
 import com.shadowspark.morontomornica.model.LIVE_SHOW_PREVIEWS
@@ -1484,20 +1487,20 @@ private fun NowPlayingFullDialog(
   val activeLyricIndex = parsedLyrics.indexOfLast { it.timeMs != null && state.positionMs >= it.timeMs }
   val isSaved = track.id in state.favoriteTrackIds
 
-  Dialog(
-    onDismissRequest = { viewModel.setNowPlayingOpen(false) },
-    properties = DialogProperties(usePlatformDefaultWidth = false),
-  ) {
+  // In-window overlay (not a Dialog): a Dialog window gets zero insets, which hid the transport
+  // controls under the navigation bar. safeDrawingPadding keeps them clear of the system bars.
+  BackHandler(onBack = { viewModel.setNowPlayingOpen(false) })
+  Box(modifier = Modifier.fillMaxSize()) {
     Surface(
       color = MornicaMidnightBg,
       modifier = Modifier
         .fillMaxSize()
-        .statusBarsPadding()
-        .navigationBarsPadding(),
+        .pointerInput(Unit) { detectTapGestures { } },
     ) {
       Column(
         modifier = Modifier
           .fillMaxSize()
+          .safeDrawingPadding()
           .padding(horizontal = 20.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.SpaceBetween,
       ) {
@@ -1556,6 +1559,7 @@ private fun NowPlayingFullDialog(
                 .clip(RoundedCornerShape(8.dp))
                 .background(if (selected) MornicaSlateCard else Color.Transparent)
                 .clickable { viewModel.setNowPlayingTab(idx) }
+                .heightIn(min = 48.dp)
                 .padding(vertical = 8.dp),
               contentAlignment = Alignment.Center,
             ) {
@@ -1576,7 +1580,8 @@ private fun NowPlayingFullDialog(
             border = BorderStroke(1.dp, MornicaSlateBorder),
             modifier = Modifier
               .fillMaxWidth()
-              .height(210.dp),
+              .weight(1f)
+              .heightIn(min = 120.dp),
           ) {
             Column(
               modifier = Modifier.fillMaxSize(),
@@ -1600,7 +1605,8 @@ private fun NowPlayingFullDialog(
             border = BorderStroke(1.dp, MornicaSlateBorder),
             modifier = Modifier
               .fillMaxWidth()
-              .height(210.dp),
+              .weight(1f)
+              .heightIn(min = 120.dp),
           ) {
             if (parsedLyrics.isEmpty()) {
               Column(
@@ -1641,7 +1647,8 @@ private fun NowPlayingFullDialog(
             border = BorderStroke(1.dp, MornicaSlateBorder),
             modifier = Modifier
               .fillMaxWidth()
-              .height(210.dp),
+              .weight(1f)
+              .heightIn(min = 120.dp),
           ) {
             LazyColumn(contentPadding = PaddingValues(12.dp)) {
               itemsIndexed(activeQueue.trackIds) { idx, id ->
@@ -1680,6 +1687,7 @@ private fun NowPlayingFullDialog(
               val selected = state.playbackRate == spd
               Surface(
                 onClick = { viewModel.setPlaybackRate(spd) },
+                modifier = Modifier.minimumInteractiveComponentSize(),
                 shape = RoundedCornerShape(8.dp),
                 color = if (selected) MornicaEmerald else MornicaSlateCard,
                 border = if (selected) null else BorderStroke(1.dp, MornicaSlateBorder),
