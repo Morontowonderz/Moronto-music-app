@@ -151,6 +151,11 @@ class MusicoletViewModel(application: Application) : AndroidViewModel(applicatio
         skipPrevious()
       }
     }
+    // Focus ducking changes the volume multiplier; reapply it here unless a crossfade is running
+    // (the crossfade loop reads the live multiplier every step).
+    playbackDecks.focus.onDuckFactorChanged = {
+      if (crossfadeJob?.isActive != true) player.volume = baseDeckVolume()
+    }
   }
   private val deckPlayers: List<ExoPlayer> = playbackDecks.players
   private val playerListeners = mutableListOf<Pair<ExoPlayer, Player.Listener>>()
@@ -355,8 +360,10 @@ class MusicoletViewModel(application: Application) : AndroidViewModel(applicatio
   }
 
   private fun baseDeckVolume(settings: EqualizerSettings = _uiState.value.equalizer): Float {
-    if (!settings.enabled || settings.preampDb >= 0) return 1.0f
-    return 10.0.pow(settings.preampDb.coerceIn(-12, 0) / 20.0).toFloat().coerceIn(0.25f, 1.0f)
+    // The focus duck multiplier sits on top of the EQ preamp (and of the crossfade gains applied by callers).
+    val duck = playbackDecks.focus.duckFactor
+    if (!settings.enabled || settings.preampDb >= 0) return 1.0f * duck
+    return 10.0.pow(settings.preampDb.coerceIn(-12, 0) / 20.0).toFloat().coerceIn(0.25f, 1.0f) * duck
   }
 
   private fun attachEqualizerIfReady() {
@@ -965,7 +972,6 @@ class MusicoletViewModel(application: Application) : AndroidViewModel(applicatio
     val outgoing = player
     val incomingIdx = 1 - activeDeckIndex
     val incoming = deckPlayers[incomingIdx]
-    val targetVol = baseDeckVolume()
     val overlapMs = MusicoletEngine
       .computeCrossfadeTriggerMs(_uiState.value.durationMs, _uiState.value.crossfade)
       .coerceIn(1_000L, 12_000L)
@@ -984,18 +990,22 @@ class MusicoletViewModel(application: Application) : AndroidViewModel(applicatio
     crossfadeJob = viewModelScope.launch {
       val stepMs = 40L
       val steps = (overlapMs / stepMs).toInt().coerceAtLeast(1)
-      val outgoingStartVol = outgoing.volume.coerceIn(0f, targetVol)
+      // Gains are relative to the live base volume (EQ preamp x focus duck), so a duck that starts or
+      // ends mid-crossfade scales both decks together and the equal-power balance is preserved.
+      val outgoingRel = (outgoing.volume / baseDeckVolume().coerceAtLeast(0.01f)).coerceIn(0f, 1f)
       for (i in 1..steps) {
         delay(stepMs)
         val progress = (i.toFloat() / steps.toFloat()).coerceIn(0f, 1f)
         val gains = MusicoletEngine.equalPowerCrossfadeGains(progress)
-        outgoing.volume = outgoingStartVol * gains.outgoing
-        incoming.volume = targetVol * gains.incoming
+        val liveVol = baseDeckVolume()
+        outgoing.volume = liveVol * outgoingRel * gains.outgoing
+        incoming.volume = liveVol * gains.incoming
       }
+      val finalVol = baseDeckVolume()
       outgoing.pause()
       outgoing.seekTo(0L)
-      outgoing.volume = targetVol
-      incoming.volume = targetVol
+      outgoing.volume = finalVol
+      incoming.volume = finalVol
     }
   }
 
@@ -1763,6 +1773,7 @@ class MusicoletViewModel(application: Application) : AndroidViewModel(applicatio
 
   override fun onCleared() {
     super.onCleared()
+    playbackDecks.focus.onDuckFactorChanged = null
     stopPositionLoop()
     if (crossfadeJob?.isActive == true) {
       crossfadeJob?.cancel()

@@ -15,7 +15,8 @@ class MornicaPlaybackDecks private constructor(context: Context) {
           .setUsage(C.USAGE_MEDIA)
           .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
           .build(),
-        true,
+        // handleAudioFocus=false: focus is owned once, app-wide, by MornicaAudioFocus (see below).
+        false,
       )
       setHandleAudioBecomingNoisy(true)
     }
@@ -26,6 +27,9 @@ class MornicaPlaybackDecks private constructor(context: Context) {
 
   var activeDeckIndex: Int = 0
     private set
+
+  /** The single audio focus owner for both decks; lives as long as the decks, with or without an Activity. */
+  val focus = MornicaAudioFocus(context, players) { activePlayer }
 
   private var ownerCount = 0
   private var mediaSession: MediaSession? = null
@@ -65,7 +69,10 @@ class MornicaPlaybackDecks private constructor(context: Context) {
         false
       }
     }
-    if (shouldRelease) players.forEach(ExoPlayer::release)
+    if (shouldRelease) {
+      focus.release()
+      players.forEach(ExoPlayer::release)
+    }
   }
 
   companion object {
