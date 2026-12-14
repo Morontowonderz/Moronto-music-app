@@ -110,6 +110,8 @@ data class OfflineTrack(
   val releaseYear: Int,
   val sourceType: TrackSourceType,
   val lyricsText: String = "",
+  // Device imports only: display name + size + duration, used to skip the same file picked via a different URI.
+  val contentKey: String? = null,
 )
 
 data class PlaybackQueue(

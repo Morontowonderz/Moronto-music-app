@@ -398,6 +398,33 @@ object MusicoletEngine {
    * (U+FEFF) or zero-width characters that render as stray glyphs and break search and sorting.
    * Returns null when nothing printable is left.
    */
+  /**
+   * Cheap content identity for a picked file: the same song chosen through Downloads, Files or the
+   * media provider gets a different URI but keeps its name, byte size and duration. Returns null when
+   * any part is unknown, so dedupe then falls back to URI identity only.
+   */
+  fun importContentKey(displayName: String?, sizeBytes: Long?, durationMs: Long?): String? {
+    val name = displayName?.trim()?.lowercase()?.takeIf { it.isNotEmpty() } ?: return null
+    val size = sizeBytes?.takeIf { it > 0L } ?: return null
+    val durationSec = durationMs?.takeIf { it > 0L }?.div(1_000L) ?: return null
+    return "$name|$size|$durationSec"
+  }
+
+  /** Drops incoming tracks already in the library (or repeated in the batch) by id or content key. */
+  fun dedupeImportedTracks(existing: List<OfflineTrack>, incoming: List<OfflineTrack>): List<OfflineTrack> {
+    val seenIds = existing.map { it.id }.toMutableSet()
+    val seenKeys = existing.mapNotNull { it.contentKey }.toMutableSet()
+    return incoming.filter { track ->
+      val key = track.contentKey
+      val duplicate = track.id in seenIds || (key != null && key in seenKeys)
+      if (!duplicate) {
+        seenIds += track.id
+        if (key != null) seenKeys += key
+      }
+      !duplicate
+    }
+  }
+
   fun sanitizeTagText(raw: String?): String? {
     if (raw == null) return null
     val cleaned = raw

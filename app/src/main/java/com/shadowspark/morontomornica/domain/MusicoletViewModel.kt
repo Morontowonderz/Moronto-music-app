@@ -1431,8 +1431,7 @@ class MusicoletViewModel(application: Application) : AndroidViewModel(applicatio
   }
 
   private fun applyImportedTracks(imported: List<OfflineTrack>) {
-    val existingIds = _uiState.value.tracks.map { it.id }.toSet()
-    val deduped = imported.filter { it.id !in existingIds }
+    val deduped = MusicoletEngine.dedupeImportedTracks(_uiState.value.tracks, imported)
     if (deduped.isEmpty()) {
       _uiState.update { it.copy(statusMessage = "Selected files are already in your library.") }
       return
@@ -1456,12 +1455,15 @@ class MusicoletViewModel(application: Application) : AndroidViewModel(applicatio
 
   private fun readMetadataForUri(context: Context, uri: Uri): OfflineTrack {
     var displayName = "Local Track"
+    var sizeBytes: Long? = null
     runCatching {
-      context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+      context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)
         ?.use { cursor ->
           if (cursor.moveToFirst()) {
             val idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
             if (idx >= 0) displayName = cursor.getString(idx) ?: displayName
+            val sizeIdx = cursor.getColumnIndex(OpenableColumns.SIZE)
+            if (sizeIdx >= 0 && !cursor.isNull(sizeIdx)) sizeBytes = cursor.getLong(sizeIdx)
           }
         }
     }
@@ -1471,6 +1473,7 @@ class MusicoletViewModel(application: Application) : AndroidViewModel(applicatio
     var artist = "Device Library"
     var album = "Local Device Audio"
     var durationMs = 180_000L
+    var extractedDurationMs: Long? = null
     var year = 2026
     runCatching {
       retriever.setDataSource(context, uri)
@@ -1481,7 +1484,10 @@ class MusicoletViewModel(application: Application) : AndroidViewModel(applicatio
       MusicoletEngine.sanitizeTagText(retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ALBUM))
         ?.let { album = it }
       retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
-        ?.toLongOrNull()?.takeIf { it > 0L }?.let { durationMs = it }
+        ?.toLongOrNull()?.takeIf { it > 0L }?.let {
+          durationMs = it
+          extractedDurationMs = it
+        }
       retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_YEAR)
         ?.toIntOrNull()?.takeIf { it in 1900..2100 }?.let { year = it }
     }
@@ -1496,6 +1502,7 @@ class MusicoletViewModel(application: Application) : AndroidViewModel(applicatio
       uri = uri.toString(),
       releaseYear = year,
       sourceType = TrackSourceType.DEVICE,
+      contentKey = MusicoletEngine.importContentKey(displayName, sizeBytes, extractedDurationMs),
     )
   }
 
@@ -1725,7 +1732,8 @@ class MusicoletViewModel(application: Application) : AndroidViewModel(applicatio
           .put("folderName", t.folderName)
           .put("durationMs", t.durationMs)
           .put("uri", t.uri)
-          .put("releaseYear", t.releaseYear),
+          .put("releaseYear", t.releaseYear)
+          .put("contentKey", t.contentKey ?: JSONObject.NULL),
       )
     }
     prefs.edit().putString("device_tracks_json", arr.toString()).apply()
@@ -1747,6 +1755,7 @@ class MusicoletViewModel(application: Application) : AndroidViewModel(applicatio
           uri = obj.getString("uri"),
           releaseYear = obj.optInt("releaseYear", 2026),
           sourceType = TrackSourceType.DEVICE,
+          contentKey = if (obj.isNull("contentKey")) null else obj.optString("contentKey").takeIf { it.isNotEmpty() },
         )
       }
     }.getOrElse { emptyList() }
