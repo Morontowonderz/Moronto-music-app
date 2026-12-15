@@ -1,3 +1,7 @@
+> **Current scope:** offline-first local playback (SAF import, Media3, crossfade, EQ, sleep timer, guest mode). Catalog/download/streaming direction is abandoned; documents below kept for history only.
+>
+> **ARCHIVED:** do not follow the catalog, download, streaming or external-discovery instructions in this file. The YouTube / WebView / scraper prohibitions still apply.
+
 > **Supersession notice (2026-12-14):** Older embedded-YouTube playback requirements are historical and no longer authorized. The [Nigeria-first native spec](agent-loop/MORNICA_NIGERIA_FIRST_STREAMING_OFFLINE_SPEC.md) governs; YouTube is external discovery only.
 
 # Google Play Declarations — Draft answers for the next release build

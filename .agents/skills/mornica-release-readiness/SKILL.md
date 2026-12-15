@@ -3,6 +3,10 @@ name: mornica-release-readiness
 description: Use when preparing Moronto Mornica for a release candidate / Play Store review, validating rights & privacy provenance, signing, or when writing evidence/PR/release reports. Complementary to mornica-offline-ready-audit (device verification) and mornica-loop-engineering (loop contract).
 ---
 
+> **Current scope:** offline-first local playback (SAF import, Media3, crossfade, EQ, sleep timer, guest mode). Catalog/download/streaming direction is abandoned; documents below kept for history only.
+>
+> **ARCHIVED:** do not follow the catalog, download, streaming or external-discovery instructions in this file. The YouTube / WebView / scraper prohibitions still apply.
+
 # Mornica — release & rights-readiness (no publish)
 
 Project skill for the Moronto Mornica Android agent. Release-candidate work is a GATE, not an action:

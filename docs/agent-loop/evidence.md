@@ -1,3 +1,7 @@
+> **Current scope:** offline-first local playback (SAF import, Media3, crossfade, EQ, sleep timer, guest mode). Catalog/download/streaming direction is abandoned; documents below kept for history only.
+>
+> **ARCHIVED:** do not follow the catalog, download, streaming or external-discovery instructions in this file. The YouTube / WebView / scraper prohibitions still apply.
+
 # Verified evidence and remaining gates
 
 > **HISTORICAL / BRANCH-SCOPED:** This evidence record describes its dated candidate branch and uploaded screenshots, not the current `main` checkout. It is retained for history only; see root `INVENTORY.md` for current source and toolchain evidence.

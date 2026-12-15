@@ -1,7 +1,11 @@
 ---
 name: mornica-offline-ready-audit
-description: Use when implementing/verifying Mornica offline downloads ("Offline ready"), the Media3 DownloadManager wiring, or running the on-device (emulator) navigation/interaction audit. Concretely covers the Offline-Ready wiring fix, the Media3 1.5 download API shape, and the ADB uiautomator touch-verification recipe. Synced from the Hermes skill software-development/mornica-emulator-playback-proof + the 2026-11-08 audit.
+description: ARCHIVED, do not use (downloads are out of scope). Formerly used when implementing/verifying Mornica offline downloads ("Offline ready"), the Media3 DownloadManager wiring, or running the on-device (emulator) navigation/interaction audit. Concretely covers the Offline-Ready wiring fix, the Media3 1.5 download API shape, and the ADB uiautomator touch-verification recipe. Synced from the Hermes skill software-development/mornica-emulator-playback-proof + the 2026-11-08 audit.
 ---
+
+> **Current scope:** offline-first local playback (SAF import, Media3, crossfade, EQ, sleep timer, guest mode). Catalog/download/streaming direction is abandoned; documents below kept for history only.
+>
+> **ARCHIVED:** do not follow the catalog, download, streaming or external-discovery instructions in this file. The YouTube / WebView / scraper prohibitions still apply.
 
 # Mornica — offline-ready wiring & on-device interaction audit
 

@@ -61,6 +61,8 @@ The repository also contains an earlier React / TypeScript / Vite prototype of t
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md). Do not open public issues for security problems.
 
+Open items before a public release are listed in [docs/RELEASE-BLOCKERS.md](docs/RELEASE-BLOCKERS.md).
+
 ## License
 
 See [LICENSE](LICENSE).

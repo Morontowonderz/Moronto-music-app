@@ -1,3 +1,7 @@
+> **Current scope:** offline-first local playback (SAF import, Media3, crossfade, EQ, sleep timer, guest mode). Catalog/download/streaming direction is abandoned; documents below kept for history only.
+>
+> **ARCHIVED:** do not follow the catalog, download, streaming or external-discovery instructions in this file. The YouTube / WebView / scraper prohibitions still apply.
+
 # Hermes kickoff: Moronto Mornica
 
 > **ARCHIVED / SUPERSEDED:** The branch, repository owner, and no-install instructions below describe a prior handoff. The current owner has accepted Phase 0 and authorized local toolchain establishment. Use current checkout evidence in root `INVENTORY.md` and current workflow in `docs/agent-loop/STATE.md`.
