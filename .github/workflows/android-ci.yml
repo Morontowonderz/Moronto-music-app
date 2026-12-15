@@ -32,6 +32,20 @@ jobs:
       - name: Build, unit tests and lint
         run: ./gradlew --no-daemon assembleDebug testDebugUnitTest lintDebug
 
+      - name: Build unsigned release (R8)
+        run: ./gradlew --no-daemon assembleRelease
+
+      - name: Fail if the merged release manifest requests INTERNET
+        run: |
+          manifest=app/build/intermediates/merged_manifests/release/processReleaseManifest/AndroidManifest.xml
+          test -f "$manifest" || { echo "merged release manifest not found at $manifest"; exit 1; }
+          echo "Permissions in the merged release manifest:"
+          grep -o 'android.permission[A-Z_.]*' "$manifest" | sort -u
+          if grep -q 'android.permission.INTERNET' "$manifest"; then
+            echo "::error::android.permission.INTERNET is in the merged release manifest (the app is local-only)"
+            exit 1
+          fi
+
       - name: Upload debug APK
         if: always()
         uses: actions/upload-artifact@v4
