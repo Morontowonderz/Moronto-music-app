@@ -17,6 +17,7 @@ import android.media.audiofx.Equalizer
 import android.media.audiofx.LoudnessEnhancer
 import android.media.audiofx.Virtualizer
 import android.net.Uri
+import android.os.Build
 import android.os.SystemClock
 import android.provider.OpenableColumns
 import androidx.lifecycle.AndroidViewModel
@@ -194,15 +195,11 @@ class MusicoletViewModel(application: Application) : AndroidViewModel(applicatio
     observeSleepTimer()
     loadTagOverrides()
     val storedImports = loadImportedTracks()
-    val persistedReadUris = runCatching {
-      application.contentResolver.persistedUriPermissions
-        .filter { it.isReadPermission }
-        .map { it.uri.toString() }
-        .toSet()
-    }.getOrNull()
+    val persistedReadUris = readPersistedReadUris()
+    // Lost grants (revoked, or dropped by the platform cap) mark tracks instead of deleting them.
+    // A failed read gives null, so nothing is marked (N-2).
     val staleIds = UriGrantPolicy.staleTrackIds(storedImports.map { it.id to it.uri }, persistedReadUris)
-    val importedTracks = storedImports.filterNot { it.id in staleIds }
-    if (staleIds.isNotEmpty()) saveImportedTracks(importedTracks)
+    val importedTracks = UriGrantPolicy.markNeedsReimport(storedImports, staleIds)
     // Older installs may still reference the removed bundled demo tracks (or other missing tracks)
     // in queues, playlists and favourites; drop those references before anything uses them.
     val pruned = MusicoletEngine.pruneMissingTrackRefs(
@@ -268,8 +265,8 @@ class MusicoletViewModel(application: Application) : AndroidViewModel(applicatio
     if (staleIds.isNotEmpty()) {
       _uiState.update {
         it.copy(
-          importError = "${staleIds.size} imported file(s) were removed because access to them was revoked. " +
-            "Import them again to play them.",
+          importError = "${staleIds.size} imported file(s) need re-import because access to them was lost. " +
+            "They stay in your library and playlists; add them again from phone storage to play them.",
         )
       }
     }
@@ -892,7 +889,26 @@ class MusicoletViewModel(application: Application) : AndroidViewModel(applicatio
     loadAndPlay(track, 0L, autoPlay = true)
   }
 
+  /** Playback of a track that lost its file grant is blocked with a clear message instead of failing. */
+  private fun blockIfNeedsReimport(track: OfflineTrack, announce: Boolean): Boolean {
+    if (!track.needsReimport) return false
+    crossfadeJob?.cancel()
+    standbyPlayer.pause()
+    player.pause()
+    if (announce) {
+      _uiState.update {
+        it.copy(
+          isPlaying = false,
+          statusMessage = "'${track.title}' needs re-import: access to the file was lost. " +
+            "Add it again from phone storage to play it.",
+        )
+      }
+    }
+    return true
+  }
+
   private fun loadAndPlay(track: OfflineTrack, startPositionMs: Long, autoPlay: Boolean) {
+    if (blockIfNeedsReimport(track, announce = autoPlay)) return
     if (autoPlay) ensurePlaybackServiceStarted()
     crossfadeJob?.cancel()
     standbyPlayer.pause()
@@ -910,6 +926,7 @@ class MusicoletViewModel(application: Application) : AndroidViewModel(applicatio
   }
 
   private fun crossfadeToTrack(track: OfflineTrack, startPositionMs: Long) {
+    if (blockIfNeedsReimport(track, announce = true)) return
     ensurePlaybackServiceStarted()
     crossfadeJob?.cancel()
     val outgoing = player
@@ -1417,13 +1434,34 @@ class MusicoletViewModel(application: Application) : AndroidViewModel(applicatio
         _uiState.update { it.copy(importingFileCount = (it.importingFileCount - uris.size).coerceAtLeast(0)) }
       }
       if (imported != null) applyImportedTracks(imported)
+      val warnings = mutableListOf<String>()
       if (grantFailures > 0) {
-        // Not swallowed: these files play now but lose access after a restart (pruned on next launch).
-        reportImportError(
-          "Couldn't keep access to $grantFailures file(s). They play for now but will be removed after a " +
-            "restart. Re-import them, or remove some old imports first.",
-        )
+        // Not swallowed: these files play now; after a restart they show "Needs re-import".
+        warnings += "Couldn't keep access to $grantFailures file(s). They play for now, but after a restart " +
+          "they will need re-import."
       }
+      val persisted = withContext(Dispatchers.IO) { readPersistedReadUris() }
+      if (persisted != null) {
+        // Taking new grants past the cap makes Android drop the oldest ones: mark those tracks now.
+        val batchUris = uris.map { it.toString() }.toSet()
+        val older = _uiState.value.tracks.filter { it.sourceType == TrackSourceType.DEVICE && it.uri !in batchUris }
+        val dropped = UriGrantPolicy.staleTrackIds(older.map { it.id to it.uri }, persisted)
+          .filter { id -> older.any { it.id == id && !it.needsReimport } }
+          .toSet()
+        if (dropped.isNotEmpty()) {
+          _uiState.update { it.copy(tracks = UriGrantPolicy.markNeedsReimport(it.tracks, dropped)) }
+          warnings += "${dropped.size} older import(s) lost access and now need re-import."
+        }
+        val limit = UriGrantPolicy.persistedGrantLimit(Build.VERSION.SDK_INT)
+        when (UriGrantPolicy.grantCapStatus(persisted.size, Build.VERSION.SDK_INT)) {
+          GrantCapStatus.AT_LIMIT -> warnings += "Android's limit of $limit saved file permissions is reached. " +
+            "Importing more files makes the oldest imports need re-import. Remove tracks you no longer want first."
+          GrantCapStatus.NEAR_LIMIT -> warnings += "${persisted.size} of $limit saved file permissions used. " +
+            "Past the limit, Android drops the oldest and those tracks will need re-import."
+          GrantCapStatus.OK -> Unit
+        }
+      }
+      if (warnings.isNotEmpty()) reportImportError(warnings.joinToString(" "))
     }
   }
 
@@ -1436,9 +1474,21 @@ class MusicoletViewModel(application: Application) : AndroidViewModel(applicatio
   }
 
   private fun applyImportedTracks(imported: List<OfflineTrack>) {
-    val deduped = MusicoletEngine.dedupeImportedTracks(_uiState.value.tracks, imported)
+    val reimport = UriGrantPolicy.reconcileReimports(_uiState.value.tracks, imported)
+    val deduped = MusicoletEngine.dedupeImportedTracks(reimport.tracks, reimport.remainingIncoming)
+    if (reimport.restoredIds.isNotEmpty()) {
+      saveImportedTracks(reimport.tracks.filter { it.sourceType == TrackSourceType.DEVICE })
+      _uiState.update {
+        it.copy(
+          tracks = reimport.tracks,
+          statusMessage = "Restored ${reimport.restoredIds.size} track(s) that needed re-import.",
+        )
+      }
+    }
     if (deduped.isEmpty()) {
-      _uiState.update { it.copy(statusMessage = "Selected files are already in your library.") }
+      if (reimport.restoredIds.isEmpty()) {
+        _uiState.update { it.copy(statusMessage = "Selected files are already in your library.") }
+      }
       return
     }
     saveImportedTracks(_uiState.value.tracks.filter { it.sourceType == TrackSourceType.DEVICE } + deduped)
@@ -1688,6 +1738,14 @@ class MusicoletViewModel(application: Application) : AndroidViewModel(applicatio
     }
     return result
   }
+
+  /** Persisted read grants as URI strings, or null if the list could not be read. */
+  private fun readPersistedReadUris(): Set<String>? = runCatching {
+    getApplication<Application>().contentResolver.persistedUriPermissions
+      .filter { it.isReadPermission }
+      .map { it.uri.toString() }
+      .toSet()
+  }.getOrNull()
 
   private fun saveImportedTracks(tracks: List<OfflineTrack>) {
     val arr = JSONArray()

@@ -95,6 +95,10 @@ data class OfflineTrack(
   val lyricsText: String = "",
   // Device imports only: display name + size + duration, used to skip the same file picked via a different URI.
   val contentKey: String? = null,
+  // Device imports whose persisted read grant is gone (revoked, or dropped by Android's grant cap).
+  // Kept in the library so playlists, favourites and tags survive; playback is blocked until re-imported.
+  // Not persisted: recomputed from the persisted grant list on every launch.
+  val needsReimport: Boolean = false,
 )
 
 data class PlaybackQueue(

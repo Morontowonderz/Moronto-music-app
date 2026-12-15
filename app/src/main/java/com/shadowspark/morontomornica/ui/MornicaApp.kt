@@ -717,7 +717,8 @@ private fun TrackRowCard(
   val isSaved = track.id in state.favoriteTrackIds
   var menuOpen by remember { mutableStateOf(false) }
 
-  val rowLabel = track.title + ", " + track.artist + ", " + MusicoletEngine.formatDurationMs(track.durationMs)
+  val rowLabel = track.title + ", " + track.artist + ", " + MusicoletEngine.formatDurationMs(track.durationMs) +
+    if (track.needsReimport) ", needs re-import, add the file again to play it" else ""
   Surface(
     onClick = { viewModel.playTrackInActiveQueue(track.id, 0L) },
     shape = RoundedCornerShape(12.dp),
@@ -764,6 +765,16 @@ private fun TrackRowCard(
           maxLines = 1,
           overflow = TextOverflow.Ellipsis,
         )
+        if (track.needsReimport) {
+          Text(
+            text = "Needs re-import · add the file again to play",
+            color = MornicaAmberStart,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+          )
+        }
         Text(
           text = "${track.folderName} · ${track.releaseYear}",
           color = MornicaCyan,
