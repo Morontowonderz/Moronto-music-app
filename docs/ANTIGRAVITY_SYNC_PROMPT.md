@@ -1,3 +1,7 @@
+> **Current scope:** offline-first local playback (SAF import, Media3, crossfade, EQ, sleep timer, guest mode). Catalog/download/streaming direction is abandoned; documents below kept for history only.
+>
+> **ARCHIVED:** do not follow the catalog, download, streaming or external-discovery instructions in this file. The YouTube / WebView / scraper prohibitions still apply.
+
 # Antigravity → Mornica sync prompt (Hermes handoff entry)
 
 > **ARCHIVED / SUPERSEDED:** The branch, HEAD, toolchain, skills, and catalog/download verification claims below are historical and do not describe the current checkout. Do not follow its checkout or sync instructions. Use root `INVENTORY.md`, the active `docs/PRODUCT_SPEC.md`, and `docs/agent-loop/STATE.md`.

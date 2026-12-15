@@ -1,3 +1,7 @@
+> **Current scope:** offline-first local playback (SAF import, Media3, crossfade, EQ, sleep timer, guest mode). Catalog/download/streaming direction is abandoned; documents below kept for history only.
+>
+> **ARCHIVED:** do not follow the catalog, download, streaming or external-discovery instructions in this file. The YouTube / WebView / scraper prohibitions still apply.
+
 # HANDOFF → Antigravity (Moronto Mornica) — 2026-11-08
 
 > **ARCHIVED / HISTORICAL:** The branch and implementation claims below refer to a different November 2026 worktree. They are not current-main evidence and must not be used to authorize catalog/download work. See root `INVENTORY.md` and `docs/agent-loop/STATE.md` for current status.

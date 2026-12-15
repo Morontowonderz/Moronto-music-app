@@ -1,3 +1,7 @@
+> **Current scope:** offline-first local playback (SAF import, Media3, crossfade, EQ, sleep timer, guest mode). Catalog/download/streaming direction is abandoned; documents below kept for history only.
+>
+> **ARCHIVED:** do not follow the catalog, download, streaming or external-discovery instructions in this file. The YouTube / WebView / scraper prohibitions still apply.
+
 # MORONTO MORNICA — October 19, 2026 Google Play Sprint
 
 > **ARCHIVED / SUPERSEDED:** This October 2026 plan contains an obsolete embedded-YouTube direction and stale checkout/toolchain claims. Do not execute it or treat it as current implementation evidence. Current policy and gates are in `docs/PRODUCT_SPEC.md`, `docs/agent-loop/MORNICA_NIGERIA_FIRST_STREAMING_OFFLINE_SPEC.md`, and root `INVENTORY.md`.

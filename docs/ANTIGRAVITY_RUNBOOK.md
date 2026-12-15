@@ -1,3 +1,7 @@
+> **Current scope:** offline-first local playback (SAF import, Media3, crossfade, EQ, sleep timer, guest mode). Catalog/download/streaming direction is abandoned; documents below kept for history only.
+>
+> **ARCHIVED:** do not follow the catalog, download, streaming or external-discovery instructions in this file. The YouTube / WebView / scraper prohibitions still apply.
+
 # Antigravity Implementation Prompts — MORONTO MORNICA
 
 > **ARCHIVED / SUPERSEDED:** These prompts contain obsolete web/Next.js and branch-specific Android directions. Do not use them as current instructions. Follow `AGENTS.md`, `.agents/skills/mornica-loop-engineering/SKILL.md`, root `INVENTORY.md`, and the active `docs/PRODUCT_SPEC.md`.
