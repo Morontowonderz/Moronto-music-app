@@ -24,4 +24,10 @@ class UriGrantPolicyTest {
     assertFalse(UriGrantPolicy.shouldReleaseGrant("content://docs/a", listOf("content://docs/a")))
     assertFalse(UriGrantPolicy.shouldReleaseGrant("file:///x", emptyList()))
   }
+
+  @Test
+  fun staleTrackIds_flagsNothingWhenGrantListCouldNotBeRead() {
+    val tracks = listOf("a" to "content://docs/a", "b" to "content://docs/b")
+    assertEquals(emptySet<String>(), UriGrantPolicy.staleTrackIds(tracks, null))
+  }
 }

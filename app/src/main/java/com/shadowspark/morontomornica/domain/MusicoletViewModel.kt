@@ -207,7 +207,7 @@ class MusicoletViewModel(application: Application) : AndroidViewModel(applicatio
         .filter { it.isReadPermission }
         .map { it.uri.toString() }
         .toSet()
-    }.getOrElse { emptySet() }
+    }.getOrNull()
     val staleIds = UriGrantPolicy.staleTrackIds(storedImports.map { it.id to it.uri }, persistedReadUris)
     val importedTracks = storedImports.filterNot { it.id in staleIds }
     if (staleIds.isNotEmpty()) saveImportedTracks(importedTracks)
