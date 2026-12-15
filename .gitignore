@@ -41,3 +41,8 @@ screenshots/
 # Signing material
 keystore.properties
 *.p12
+
+# Kotlin compiler session data
+.kotlin/
+# Repo-root signing properties (explicit; also covered by keystore.properties above)
+/keystore.properties
