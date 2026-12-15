@@ -22,7 +22,7 @@ Features that are not built yet are shown as *Coming soon* in the app and are no
 
 ## Privacy
 
-The app stores your library, queues and settings on your phone only. See the in-app policy: [`app/src/main/assets/privacy_policy.md`](app/src/main/assets/privacy_policy.md).
+The app stores your library, queues and settings on your phone only. See the in-app policy: [`app/src/main/assets/privacy_policy.md`](app/src/main/assets/privacy_policy.md). The hosted copy (published from [`site/`](site/) once the owner enables GitHub Pages) will be at <https://morontowonderz.github.io/Moronto-music-app/privacy-policy.html>.
 
 ## Build
 
@@ -36,7 +36,7 @@ export ANDROID_HOME=/path/to/android-sdk   # or set sdk.dir in local.properties 
 ./gradlew assembleRelease                              # unsigned release build (R8)
 ```
 
-The debug APK is written to `app/build/outputs/apk/debug/`. Release signing is not configured in this repository, and no keystore or signing secret is committed.
+The debug APK is written to `app/build/outputs/apk/debug/`. Release signing is optional: put a `keystore.properties` (gitignored; keys `storeFile`, `storePassword`, `keyAlias`, `keyPassword`) in the repo root, or set `MORNICA_KEYSTORE_PATH`, `MORNICA_KEYSTORE_PASSWORD`, `MORNICA_KEY_ALIAS` and `MORNICA_KEY_PASSWORD`. Without them the release build is unsigned. No keystore or signing secret is committed. `./gradlew bundleRelease` builds the Play bundle.
 
 CI (GitHub Actions, [`android-ci.yml`](.github/workflows/android-ci.yml)) runs the build, unit tests and lint, builds an unsigned release, and **fails if the merged release manifest requests `INTERNET`**.
 

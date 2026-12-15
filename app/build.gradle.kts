@@ -1,6 +1,33 @@
+import java.util.Properties
+
 plugins {
   alias(libs.plugins.android.application)
   alias(libs.plugins.kotlin.compose)
+}
+
+// Release signing. Secrets are never committed. Sources, in order:
+//   1. <repo root>/keystore.properties (gitignored) with keys storeFile, storePassword, keyAlias, keyPassword
+//   2. environment variables MORNICA_KEYSTORE_PATH, MORNICA_KEYSTORE_PASSWORD,
+//      MORNICA_KEY_ALIAS, MORNICA_KEY_PASSWORD
+// If neither is complete, release is left unsigned so debug builds and CI keep working.
+val releaseSigning: Map<String, String>? = run {
+  val file = rootProject.file("keystore.properties")
+  val fromFile = if (file.isFile) {
+    Properties().also { p -> file.inputStream().use(p::load) }.let { p ->
+      listOf("storeFile", "storePassword", "keyAlias", "keyPassword")
+        .associateWith { p.getProperty(it).orEmpty() }
+    }
+  } else {
+    null
+  }
+  val fromEnv = mapOf(
+    "storeFile" to providers.environmentVariable("MORNICA_KEYSTORE_PATH").orElse("").get(),
+    "storePassword" to providers.environmentVariable("MORNICA_KEYSTORE_PASSWORD").orElse("").get(),
+    "keyAlias" to providers.environmentVariable("MORNICA_KEY_ALIAS").orElse("").get(),
+    "keyPassword" to providers.environmentVariable("MORNICA_KEY_PASSWORD").orElse("").get(),
+  )
+  listOfNotNull(fromFile, fromEnv)
+    .firstOrNull { cfg -> cfg.values.all { it.isNotBlank() } && rootProject.file(cfg.getValue("storeFile")).isFile }
 }
 
 android {
@@ -11,8 +38,8 @@ android {
     applicationId = "com.shadowspark.morontomornica"
     minSdk = 26
     targetSdk = 36
-    versionCode = 2
-    versionName = "1.0.1-musicolet"
+    versionCode = 3
+    versionName = "1.0.2"
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
 
@@ -30,6 +57,14 @@ android {
 
   buildTypes {
     release {
+      releaseSigning?.let { cfg ->
+        signingConfig = signingConfigs.create("release") {
+          storeFile = rootProject.file(cfg.getValue("storeFile"))
+          storePassword = cfg.getValue("storePassword")
+          keyAlias = cfg.getValue("keyAlias")
+          keyPassword = cfg.getValue("keyPassword")
+        }
+      }
       isMinifyEnabled = true
       isShrinkResources = true
       proguardFiles(
