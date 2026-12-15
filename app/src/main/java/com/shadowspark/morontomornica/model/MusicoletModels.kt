@@ -38,18 +38,6 @@ enum class TrackSourceType {
   DEVICE,
 }
 
-enum class AdConsentStatus(val key: String) {
-  UNSET("unset"),
-  PERSONALIZED("personalized"),
-  NON_PERSONALIZED("non_personalized"),
-  ;
-
-  companion object {
-    fun fromKey(raw: String?): AdConsentStatus =
-      entries.find { it.key == raw } ?: UNSET
-  }
-}
-
 data class MorontoThemeOption(
   val id: String,
   val name: String,

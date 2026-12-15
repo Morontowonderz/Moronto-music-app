@@ -33,7 +33,6 @@ import com.google.common.util.concurrent.ListenableFuture
 import com.shadowspark.morontomornica.billing.ProPlanId
 import com.shadowspark.morontomornica.billing.morontoBillingProvider
 import com.shadowspark.morontomornica.i18n.AppLanguage
-import com.shadowspark.morontomornica.model.AdConsentStatus
 import com.shadowspark.morontomornica.model.CrossfadeSettings
 import com.shadowspark.morontomornica.model.CustomPlaylist
 import com.shadowspark.morontomornica.model.DEFAULT_PLAYLISTS
@@ -106,10 +105,6 @@ data class MusicoletUiState(
   val themeId: String = "emerald-console",
   val isPro: Boolean = false,
   val proPlan: ProPlanId? = null,
-  val eqRewardUnlockExpiresAtMs: Long? = null,
-  val isRewardedAdDialogOpen: Boolean = false,
-  val adConsentStatus: AdConsentStatus = AdConsentStatus.UNSET,
-  val isAdConsentDialogOpen: Boolean = false,
   val dataSaverEnabled: Boolean = false,
   val hasCompletedOnboarding: Boolean = false,
   val sessionCount: Int = 1,
@@ -231,9 +226,6 @@ class MusicoletViewModel(application: Application) : AndroidViewModel(applicatio
     val isPro = false
     val savedTheme = prefs.getString("moronto_theme_id", "emerald-console") ?: "emerald-console"
     val themeId = if (MORONTO_THEMES.any { it.id == savedTheme }) savedTheme else "emerald-console"
-    val rewardExpRaw = prefs.getLong("moronto_eq_reward_exp", -1L)
-    val eqRewardExp = if (rewardExpRaw > 0L) rewardExpRaw else null
-    val adConsent = AdConsentStatus.fromKey(prefs.getString("moronto_ad_consent", "unset"))
     val dataSaver = prefs.getBoolean("moronto_data_saver", false)
     val onboardingDone = prefs.getBoolean("moronto_onboarding_done", false)
     val prevSessions = prefs.getInt("moronto_session_count", 0)
@@ -267,9 +259,6 @@ class MusicoletViewModel(application: Application) : AndroidViewModel(applicatio
         themeId = themeId,
         isPro = isPro,
         proPlan = null,
-        eqRewardUnlockExpiresAtMs = eqRewardExp,
-        adConsentStatus = adConsent,
-        isAdConsentDialogOpen = false,
         dataSaverEnabled = dataSaver,
         hasCompletedOnboarding = onboardingDone,
         sessionCount = sessionCount,
@@ -563,25 +552,6 @@ class MusicoletViewModel(application: Application) : AndroidViewModel(applicatio
     }
   }
 
-  fun setAdConsent(status: AdConsentStatus) {
-    prefs.edit().putString("moronto_ad_consent", status.key).apply()
-    _uiState.update {
-      it.copy(
-        adConsentStatus = status,
-        isAdConsentDialogOpen = false,
-        statusMessage = if (status == AdConsentStatus.PERSONALIZED) {
-          "Saved ad preference: personalized."
-        } else {
-          "Saved ad preference: non-personalized."
-        },
-      )
-    }
-  }
-
-  fun setAdConsentDialogOpen(open: Boolean) {
-    _uiState.update { it.copy(isAdConsentDialogOpen = open) }
-  }
-
   fun toggleDataSaver() {
     _uiState.update { prev ->
       val next = !prev.dataSaverEnabled
@@ -599,12 +569,7 @@ class MusicoletViewModel(application: Application) : AndroidViewModel(applicatio
 
   fun completeOnboarding() {
     prefs.edit().putBoolean("moronto_onboarding_done", true).apply()
-    _uiState.update { prev ->
-      prev.copy(
-        hasCompletedOnboarding = true,
-        isAdConsentDialogOpen = false,
-      )
-    }
+    _uiState.update { it.copy(hasCompletedOnboarding = true) }
   }
 
   fun replayOnboarding() {
