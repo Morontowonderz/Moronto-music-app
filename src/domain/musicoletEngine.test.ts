@@ -1,8 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { SAMPLE_QUEUES as DEFAULT_QUEUES, SAMPLE_TRACKS as BUNDLED_OFFLINE_TRACKS } from './testFixtures';
 import {
-  BUNDLED_OFFLINE_TRACKS,
-  DEFAULT_QUEUES,
   MAX_QUEUES,
   RepeatMode,
   SortOption,

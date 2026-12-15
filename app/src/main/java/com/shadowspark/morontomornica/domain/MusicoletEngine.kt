@@ -393,6 +393,63 @@ object MusicoletEngine {
     )
   }
 
+  /**
+   * Cleans text read from audio tags or file names. Some ID3 tags carry a leading byte-order mark
+   * (U+FEFF) or zero-width characters that render as stray glyphs and break search and sorting.
+   * Returns null when nothing printable is left.
+   */
+  /**
+   * Cheap content identity for a picked file: the same song chosen through Downloads, Files or the
+   * media provider gets a different URI but keeps its name, byte size and duration. Returns null when
+   * any part is unknown, so dedupe then falls back to URI identity only.
+   */
+  fun importContentKey(displayName: String?, sizeBytes: Long?, durationMs: Long?): String? {
+    val name = displayName?.trim()?.lowercase()?.takeIf { it.isNotEmpty() } ?: return null
+    val size = sizeBytes?.takeIf { it > 0L } ?: return null
+    val durationSec = durationMs?.takeIf { it > 0L }?.div(1_000L) ?: return null
+    return "$name|$size|$durationSec"
+  }
+
+  /** Drops incoming tracks already in the library (or repeated in the batch) by id or content key. */
+  fun dedupeImportedTracks(existing: List<OfflineTrack>, incoming: List<OfflineTrack>): List<OfflineTrack> {
+    val seenIds = existing.map { it.id }.toMutableSet()
+    val seenKeys = existing.mapNotNull { it.contentKey }.toMutableSet()
+    // URI too: tracks imported before the SHA-256 ids keep their old hashCode id, so the same file
+    // re-imported now gets a different id and must still be recognised.
+    val seenUris = existing.map { it.uri }.toMutableSet()
+    return incoming.filter { track ->
+      val key = track.contentKey
+      val duplicate = track.id in seenIds || track.uri in seenUris || (key != null && key in seenKeys)
+      if (!duplicate) {
+        seenIds += track.id
+        seenUris += track.uri
+        if (key != null) seenKeys += key
+      }
+      !duplicate
+    }
+  }
+
+  /**
+   * Id for a newly imported file: "device-" + the first 24 hex chars (96 bits) of SHA-256(uri).
+   * Replaces the 32-bit String.hashCode id, whose collisions could silently drop a different file as
+   * "already in library". Existing tracks keep their stored ids (no migration), and the two formats
+   * cannot clash: legacy ids are at most 11 characters after the prefix, new ones are always 24.
+   */
+  fun importTrackId(uri: String): String {
+    val digest = java.security.MessageDigest.getInstance("SHA-256").digest(uri.toByteArray(Charsets.UTF_8))
+    return "device-" + digest.take(12).joinToString("") { "%02x".format(it) }
+  }
+
+  fun sanitizeTagText(raw: String?): String? {
+    if (raw == null) return null
+    val cleaned = raw
+      .filterNot { ch ->
+        ch == '\uFEFF' || ch == '\u200B' || ch == '\u200C' || ch == '\u200D' || ch == '\u2060' || ch.isISOControl()
+      }
+      .trim()
+    return cleaned.takeIf { it.isNotEmpty() }
+  }
+
   fun clampCrossfadeSettings(settings: CrossfadeSettings): CrossfadeSettings =
     settings.copy(
       durationSec = settings.durationSec.coerceIn(0, 12),
@@ -443,6 +500,48 @@ object MusicoletEngine {
       }
       SmartPlaylistGroup(genre = genre, tracks = matched)
     }
+
+  data class PrunedLibraryRefs(
+    val queues: List<PlaybackQueue>,
+    val playlists: List<CustomPlaylist>,
+    val favoriteTrackIds: List<String>,
+    val changed: Boolean,
+  )
+
+  /**
+   * Drops queue, playlist and favourite references to tracks that are no longer in the library
+   * (for example the removed bundled demo tracks, or files whose access was revoked). A queue whose
+   * current track went away moves to its first remaining track at position 0.
+   */
+  fun pruneMissingTrackRefs(
+    queues: List<PlaybackQueue>,
+    playlists: List<CustomPlaylist>,
+    favoriteTrackIds: List<String>,
+    knownTrackIds: Set<String>,
+  ): PrunedLibraryRefs {
+    var changed = false
+    val nextQueues = queues.map { q ->
+      val ids = q.trackIds.filter { it in knownTrackIds }
+      val current = q.currentTrackId?.takeIf { it in ids } ?: ids.firstOrNull()
+      if (ids.size == q.trackIds.size && current == q.currentTrackId) {
+        q
+      } else {
+        changed = true
+        q.copy(
+          trackIds = ids,
+          currentTrackId = current,
+          positionMs = if (current == q.currentTrackId) q.positionMs else 0L,
+        )
+      }
+    }
+    val nextPlaylists = playlists.map { p ->
+      val ids = p.trackIds.filter { it in knownTrackIds }
+      if (ids.size == p.trackIds.size) p else { changed = true; p.copy(trackIds = ids) }
+    }
+    val nextFavs = favoriteTrackIds.filter { it in knownTrackIds }
+    if (nextFavs.size != favoriteTrackIds.size) changed = true
+    return PrunedLibraryRefs(nextQueues, nextPlaylists, nextFavs, changed)
+  }
 
   fun estimateStorageStats(tracks: List<OfflineTrack>): StorageStats {
     var bundledTracks = 0

@@ -1,7 +1,7 @@
 package com.shadowspark.morontomornica.domain
 
 import android.app.Application
-import android.content.ContentValues
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
@@ -17,9 +17,7 @@ import android.media.audiofx.Equalizer
 import android.media.audiofx.LoudnessEnhancer
 import android.media.audiofx.Virtualizer
 import android.net.Uri
-import android.os.Build
-import android.os.Environment
-import android.provider.MediaStore
+import android.os.SystemClock
 import android.provider.OpenableColumns
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -29,6 +27,9 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.session.MediaController
+import androidx.media3.session.SessionToken
+import com.google.common.util.concurrent.ListenableFuture
 import com.shadowspark.morontomornica.billing.ProPlanId
 import com.shadowspark.morontomornica.billing.morontoBillingProvider
 import com.shadowspark.morontomornica.i18n.AppLanguage
@@ -49,10 +50,14 @@ import com.shadowspark.morontomornica.model.STUDIO_TEMPLATES
 import com.shadowspark.morontomornica.model.SortOption
 import com.shadowspark.morontomornica.model.SponsorPledge
 import com.shadowspark.morontomornica.model.TrackSourceType
-import com.shadowspark.morontomornica.model.bundledOfflineTracks
 import com.shadowspark.morontomornica.playback.MornicaPlaybackDecks
+import com.shadowspark.morontomornica.playback.MediaSkipBridge
+import com.shadowspark.morontomornica.playback.PlaybackPolicies
 import com.shadowspark.morontomornica.playback.MornicaPlaybackService
+import com.shadowspark.morontomornica.playback.QueueSkipHandler
 import kotlin.math.pow
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -60,6 +65,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -68,6 +74,8 @@ data class MusicoletUiState(
   val searchQuery: String = "",
   val sortOption: SortOption = SortOption.TITLE,
   val tracks: List<OfflineTrack> = emptyList(),
+  val importingFileCount: Int = 0,
+  val importError: String? = null,
   val queues: List<PlaybackQueue> = DEFAULT_QUEUES,
   val activeQueueId: String = DEFAULT_QUEUES.first().id,
   val playlists: List<CustomPlaylist> = DEFAULT_PLAYLISTS,
@@ -82,6 +90,7 @@ data class MusicoletUiState(
   val crossfade: CrossfadeSettings = CrossfadeSettings(),
   val sleepTimerMinutes: Int? = null,
   val sleepTimerRemainingSec: Int? = null,
+  val sleepTimerEndOfTrack: Boolean = false,
   val isNowPlayingOpen: Boolean = false,
   val nowPlayingTab: Int = 0, // 0=Player, 1=Lyrics, 2=Queue
   val isEqDialogOpen: Boolean = false,
@@ -126,8 +135,33 @@ class MusicoletViewModel(application: Application) : AndroidViewModel(applicatio
     application.getSharedPreferences("mornica_musicolet_prefs_v1", Context.MODE_PRIVATE)
 
   private val playbackDecks = MornicaPlaybackDecks.acquire(application)
+  private var mediaControllerFuture: ListenableFuture<MediaController>? = null
+
+  init {
+    // Notification / lock-screen / MediaSession Next and Previous use the same queue skip logic as
+    // the in-app buttons (including crossfade).
+    MediaSkipBridge.handler = object : QueueSkipHandler {
+      override fun onSkipNext() {
+        skipNext(false)
+      }
+
+      override fun onSkipPrevious() {
+        skipPrevious()
+      }
+    }
+    // Focus ducking changes the volume multiplier; reapply it here unless a crossfade is running
+    // (the crossfade loop reads the live multiplier every step).
+    playbackDecks.focus.onDuckFactorChanged = {
+      if (crossfadeJob?.isActive != true) player.volume = baseDeckVolume()
+    }
+    // The sleep-timer fade is another multiplier on the same base volume.
+    playbackDecks.sleepTimer.onGainChanged = {
+      if (crossfadeJob?.isActive != true) player.volume = baseDeckVolume()
+    }
+  }
   private val deckPlayers: List<ExoPlayer> = playbackDecks.players
   private val playerListeners = mutableListOf<Pair<ExoPlayer, Player.Listener>>()
+  private var consecutivePlayFailures = 0
   private var activeDeckIndex: Int
     get() = playbackDecks.activeDeckIndex
     set(value) = playbackDecks.setActiveDeck(value)
@@ -136,13 +170,24 @@ class MusicoletViewModel(application: Application) : AndroidViewModel(applicatio
   private val standbyPlayer: ExoPlayer
     get() = deckPlayers[1 - activeDeckIndex]
 
-  private var audioEq: Equalizer? = null
-  private var bassBoost: BassBoost? = null
-  private var virtualizer: Virtualizer? = null
-  private var loudnessEnhancer: LoudnessEnhancer? = null
-  private var eqBoundSessionId: Int = 0
-  private var sleepJob: Job? = null
+  // One effect chain per deck, keyed by that deck's audio session, so the EQ stays on both decks
+  // through a crossfade instead of moving from the outgoing deck to the incoming one.
+  private class DeckEffects(val sessionId: Int) {
+    val eq: Equalizer? = runCatching { Equalizer(0, sessionId) }.getOrNull()
+    val bassBoost: BassBoost? = runCatching { BassBoost(0, sessionId) }.getOrNull()
+    val virtualizer: Virtualizer? = runCatching { Virtualizer(0, sessionId) }.getOrNull()
+    val loudness: LoudnessEnhancer? = runCatching { LoudnessEnhancer(sessionId) }.getOrNull()
+
+    fun release() {
+      runCatching { eq?.release() }
+      runCatching { bassBoost?.release() }
+      runCatching { virtualizer?.release() }
+      runCatching { loudness?.release() }
+    }
+  }
+  private val deckEffects = arrayOfNulls<DeckEffects>(2)
   private var positionJob: Job? = null
+  private var lastQueueCheckpointMs = -1L
   private var crossfadeJob: Job? = null
   private var pendingStartPosMs: Long = 0L
   private var crossfadeTriggeredForTrack: Boolean = false
@@ -153,12 +198,31 @@ class MusicoletViewModel(application: Application) : AndroidViewModel(applicatio
   val uiState: StateFlow<MusicoletUiState> = _uiState.asStateFlow()
 
   init {
+    observeSleepTimer()
     loadTagOverrides()
-    val savedQueues = loadQueues().ifEmpty { DEFAULT_QUEUES }
+    val storedImports = loadImportedTracks()
+    val persistedReadUris = runCatching {
+      application.contentResolver.persistedUriPermissions
+        .filter { it.isReadPermission }
+        .map { it.uri.toString() }
+        .toSet()
+    }.getOrNull()
+    val staleIds = UriGrantPolicy.staleTrackIds(storedImports.map { it.id to it.uri }, persistedReadUris)
+    val importedTracks = storedImports.filterNot { it.id in staleIds }
+    if (staleIds.isNotEmpty()) saveImportedTracks(importedTracks)
+    // Older installs may still reference the removed bundled demo tracks (or other missing tracks)
+    // in queues, playlists and favourites; drop those references before anything uses them.
+    val pruned = MusicoletEngine.pruneMissingTrackRefs(
+      queues = loadQueues().ifEmpty { DEFAULT_QUEUES },
+      playlists = loadPlaylists(),
+      favoriteTrackIds = loadStringList("favorites"),
+      knownTrackIds = importedTracks.map { it.id }.toSet(),
+    )
+    val savedQueues = pruned.queues
     val savedActiveId = prefs.getString("active_queue_id", savedQueues.first().id)
     val activeQ = savedQueues.find { it.id == savedActiveId } ?: savedQueues.first()
-    val savedPlaylists = loadPlaylists()
-    val savedFavs = loadStringList("favorites")
+    val savedPlaylists = pruned.playlists
+    val savedFavs = pruned.favoriteTrackIds
     val savedEq = loadEqualizer()
     val savedCrossfade = loadCrossfade()
     val savedPledges = loadSponsorPledges()
@@ -166,8 +230,8 @@ class MusicoletViewModel(application: Application) : AndroidViewModel(applicatio
     val savedLiveEmail = prefs.getString("live_notify_email", null)
     val savedProEmail = prefs.getString("pro_notify_email", null)
     val savedLang = AppLanguage.fromCode(prefs.getString("moronto_lang", "en"))
-    val savedProPlan = ProPlanId.fromKey(prefs.getString("moronto_pro_plan", null))
-    val isPro = savedProPlan != null
+    // Pro is not sold yet: a stored plan from an older build must not unlock anything.
+    val isPro = false
     val savedTheme = prefs.getString("moronto_theme_id", "emerald-console") ?: "emerald-console"
     val themeId = if (MORONTO_THEMES.any { it.id == savedTheme }) savedTheme else "emerald-console"
     val rewardExpRaw = prefs.getLong("moronto_eq_reward_exp", -1L)
@@ -180,7 +244,7 @@ class MusicoletViewModel(application: Application) : AndroidViewModel(applicatio
     prefs.edit().putInt("moronto_session_count", sessionCount).apply()
     val ratingDone = prefs.getBoolean("moronto_rating_done", false)
 
-    val baseTracks = bundledOfflineTracks(application.packageName) + loadImportedTracks()
+    val baseTracks = importedTracks
     val mergedTracks = applyAllTagOverrides(baseTracks)
     val initialTrack =
       if (activeQ.trackIds.isEmpty()) null
@@ -206,7 +270,7 @@ class MusicoletViewModel(application: Application) : AndroidViewModel(applicatio
         language = savedLang,
         themeId = themeId,
         isPro = isPro,
-        proPlan = savedProPlan,
+        proPlan = null,
         eqRewardUnlockExpiresAtMs = eqRewardExp,
         adConsentStatus = adConsent,
         isAdConsentDialogOpen = false,
@@ -216,6 +280,19 @@ class MusicoletViewModel(application: Application) : AndroidViewModel(applicatio
         hasDismissedOrRated = ratingDone,
         isRatingPromptOpen = MusicoletEngine.shouldShowRatingPrompt(sessionCount, ratingDone),
       )
+    if (staleIds.isNotEmpty()) {
+      _uiState.update {
+        it.copy(
+          importError = "${staleIds.size} imported file(s) were removed because access to them was revoked. " +
+            "Import them again to play them.",
+        )
+      }
+    }
+    if (pruned.changed) {
+      persistQueues()
+      savePlaylists(savedPlaylists)
+      saveStringList("favorites", savedFavs)
+    }
 
     viewModelScope.launch {
       delay(1_400L)
@@ -228,6 +305,7 @@ class MusicoletViewModel(application: Application) : AndroidViewModel(applicatio
             if (deckIdx != activeDeckIndex) return
             _uiState.update { it.copy(isPlaying = isPlaying) }
             if (isPlaying) {
+              consecutivePlayFailures = 0
               attachEqualizerIfReady()
               startPositionLoop()
             } else {
@@ -262,12 +340,7 @@ class MusicoletViewModel(application: Application) : AndroidViewModel(applicatio
 
           override fun onPlayerError(error: PlaybackException) {
             if (deckIdx != activeDeckIndex) return
-            _uiState.update {
-              it.copy(
-                isPlaying = false,
-                statusMessage = "Unable to decode local audio file.",
-              )
-            }
+            handlePlaybackFailure(error)
           }
         }
       playerListeners += exo to listener
@@ -290,6 +363,11 @@ class MusicoletViewModel(application: Application) : AndroidViewModel(applicatio
               if (q.id == prev.activeQueueId) q.copy(positionMs = pos) else q
             },
           )
+        }
+        val nowMs = SystemClock.elapsedRealtime()
+        if (PlaybackPolicies.shouldCheckpointQueuePosition(nowMs, lastQueueCheckpointMs)) {
+          lastQueueCheckpointMs = nowMs
+          persistQueues()
         }
         val snapshot = _uiState.value
         if (!crossfadeTriggeredForTrack &&
@@ -323,23 +401,20 @@ class MusicoletViewModel(application: Application) : AndroidViewModel(applicatio
   }
 
   private fun baseDeckVolume(settings: EqualizerSettings = _uiState.value.equalizer): Float {
-    if (!settings.enabled || settings.preampDb >= 0) return 1.0f
-    return 10.0.pow(settings.preampDb.coerceIn(-12, 0) / 20.0).toFloat().coerceIn(0.25f, 1.0f)
+    // The focus duck multiplier sits on top of the EQ preamp (and of the crossfade gains applied by callers).
+    val duck = playbackDecks.focus.duckFactor * playbackDecks.sleepTimer.gain
+    if (!settings.enabled || settings.preampDb >= 0) return 1.0f * duck
+    return 10.0.pow(settings.preampDb.coerceIn(-12, 0) / 20.0).toFloat().coerceIn(0.25f, 1.0f) * duck
   }
 
   private fun attachEqualizerIfReady() {
-    val sessionId = player.audioSessionId
-    if (sessionId == 0) return
-    if (sessionId != eqBoundSessionId) {
-      runCatching { audioEq?.release() }
-      runCatching { bassBoost?.release() }
-      runCatching { virtualizer?.release() }
-      runCatching { loudnessEnhancer?.release() }
-      audioEq = runCatching { Equalizer(0, sessionId) }.getOrNull()
-      bassBoost = runCatching { BassBoost(0, sessionId) }.getOrNull()
-      virtualizer = runCatching { Virtualizer(0, sessionId) }.getOrNull()
-      loudnessEnhancer = runCatching { LoudnessEnhancer(sessionId) }.getOrNull()
-      eqBoundSessionId = sessionId
+    deckPlayers.forEachIndexed { idx, deck ->
+      val sessionId = deck.audioSessionId
+      if (sessionId == 0) return@forEachIndexed
+      if (deckEffects[idx]?.sessionId != sessionId) {
+        deckEffects[idx]?.release()
+        deckEffects[idx] = DeckEffects(sessionId)
+      }
     }
     applyHardwareEqualizer(_uiState.value.equalizer)
   }
@@ -349,8 +424,12 @@ class MusicoletViewModel(application: Application) : AndroidViewModel(applicatio
     if (crossfadeJob?.isActive != true) {
       player.volume = baseDeckVolume(clamped)
     }
+    deckEffects.filterNotNull().forEach { fx -> applyEffects(fx, clamped) }
+  }
+
+  private fun applyEffects(fx: DeckEffects, clamped: EqualizerSettings) {
     runCatching {
-      audioEq?.let { eq ->
+      fx.eq?.let { eq ->
         eq.enabled = clamped.enabled
         val range = eq.bandLevelRange
         val minLevel = range[0].toInt()
@@ -372,17 +451,17 @@ class MusicoletViewModel(application: Application) : AndroidViewModel(applicatio
           eq.setBandLevel(i.toShort(), targetMb)
         }
       }
-      bassBoost?.let { bb ->
+      fx.bassBoost?.let { bb ->
         bb.enabled = clamped.enabled && clamped.bassBoostPercent > 0
         val strength = ((clamped.bassBoostPercent / 100f) * 1000f).toInt().toShort()
         bb.setStrength(strength)
       }
-      virtualizer?.let { virt ->
+      fx.virtualizer?.let { virt ->
         virt.enabled = clamped.enabled && clamped.virtualizerPercent > 0
         val strength = ((clamped.virtualizerPercent / 100f) * 1000f).toInt().toShort()
         virt.setStrength(strength)
       }
-      loudnessEnhancer?.let { le ->
+      fx.loudness?.let { le ->
         val boostMb = if (clamped.enabled && clamped.preampDb > 0) clamped.preampDb * 100 else 0
         le.setTargetGain(boostMb)
         le.enabled = boostMb > 0
@@ -476,20 +555,6 @@ class MusicoletViewModel(application: Application) : AndroidViewModel(applicatio
     }
   }
 
-  fun purchaseProPlan(planId: ProPlanId) {
-    val res = morontoBillingProvider.purchasePlan(planId)
-    if (!res.success) return
-    prefs.edit().putString("moronto_pro_plan", res.planId.key).apply()
-    _uiState.update {
-      it.copy(
-        isPro = true,
-        proPlan = res.planId,
-        isAdConsentDialogOpen = false,
-        statusMessage = res.message,
-      )
-    }
-  }
-
   fun restoreProPurchases() {
     val stored = ProPlanId.fromKey(prefs.getString("moronto_pro_plan", null))
     val res = morontoBillingProvider.restorePurchases(stored)
@@ -502,22 +567,6 @@ class MusicoletViewModel(application: Application) : AndroidViewModel(applicatio
     }
   }
 
-  fun grantRewardedEqUnlock() {
-    val expiresAt = System.currentTimeMillis() + 24L * 60L * 60L * 1_000L
-    prefs.edit().putLong("moronto_eq_reward_exp", expiresAt).apply()
-    _uiState.update {
-      it.copy(
-        eqRewardUnlockExpiresAtMs = expiresAt,
-        isRewardedAdDialogOpen = false,
-        statusMessage = "All 10-band EQ presets unlocked for 24 hours.",
-      )
-    }
-  }
-
-  fun setRewardedAdDialogOpen(open: Boolean) {
-    _uiState.update { it.copy(isRewardedAdDialogOpen = open) }
-  }
-
   fun setAdConsent(status: AdConsentStatus) {
     prefs.edit().putString("moronto_ad_consent", status.key).apply()
     _uiState.update {
@@ -525,9 +574,9 @@ class MusicoletViewModel(application: Application) : AndroidViewModel(applicatio
         adConsentStatus = status,
         isAdConsentDialogOpen = false,
         statusMessage = if (status == AdConsentStatus.PERSONALIZED) {
-          "Saved ad preference: Personalized AdMob test ads."
+          "Saved ad preference: personalized."
         } else {
-          "Saved ad preference: Non-personalized privacy ads."
+          "Saved ad preference: non-personalized."
         },
       )
     }
@@ -729,25 +778,14 @@ class MusicoletViewModel(application: Application) : AndroidViewModel(applicatio
     val app = getApplication<Application>()
     runCatching {
       val bmp = renderWhatsAppStatusBitmap(track)
-      val fileName = "moronto_status_${track.title.lowercase().replace(Regex("[^a-z0-9]+"), "_")}.png"
-      val values = ContentValues().apply {
-        put(MediaStore.Images.Media.DISPLAY_NAME, fileName)
-        put(MediaStore.Images.Media.MIME_TYPE, "image/png")
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-          put(MediaStore.Images.Media.RELATIVE_PATH, "${Environment.DIRECTORY_PICTURES}/MorontoMusic")
-          put(MediaStore.Images.Media.IS_PENDING, 1)
-        }
-      }
-      val resolver = app.contentResolver
-      val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
-      if (uri != null) {
-        resolver.openOutputStream(uri)?.use { out ->
-          bmp.compress(Bitmap.CompressFormat.PNG, 95, out)
-        }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-          val publish = ContentValues().apply { put(MediaStore.Images.Media.IS_PENDING, 0) }
-          resolver.update(uri, publish, null, null)
-        }
+      // Private cache + FileProvider: the card is not saved to the public gallery. One fixed file,
+      // overwritten on every share, so old cards never pile up.
+      val dir = java.io.File(app.cacheDir, "share_cards").apply { mkdirs() }
+      dir.listFiles()?.forEach { it.delete() }
+      val file = java.io.File(dir, "moronto_status_card.png")
+      file.outputStream().use { out -> bmp.compress(Bitmap.CompressFormat.PNG, 95, out) }
+      val uri = androidx.core.content.FileProvider.getUriForFile(app, app.packageName + ".fileprovider", file)
+      run {
         val shareIntent = Intent(Intent.ACTION_SEND).apply {
           type = "image/png"
           putExtra(Intent.EXTRA_STREAM, uri)
@@ -755,6 +793,7 @@ class MusicoletViewModel(application: Application) : AndroidViewModel(applicatio
             Intent.EXTRA_TEXT,
             "Listening to ${track.title} by ${track.artist} offline on Moronto Music.",
           )
+          clipData = android.content.ClipData.newRawUri("", uri)
           addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
         }
         val chooser = Intent.createChooser(shareIntent, "Share WhatsApp Status Card").apply {
@@ -767,8 +806,6 @@ class MusicoletViewModel(application: Application) : AndroidViewModel(applicatio
             statusMessage = "Generated 1080×1920 WhatsApp Status card for '${track.title}'.",
           )
         }
-      } else {
-        _uiState.update { it.copy(statusMessage = "Could not create MediaStore image URI.") }
       }
     }.onFailure {
       _uiState.update { it.copy(statusMessage = "Unable to launch system Share Sheet on this device.") }
@@ -927,13 +964,16 @@ class MusicoletViewModel(application: Application) : AndroidViewModel(applicatio
     player.playWhenReady = autoPlay
   }
 
+  private companion object {
+    const val CROSSFADE_TAG = "MornicaCrossfade"
+  }
+
   private fun crossfadeToTrack(track: OfflineTrack, startPositionMs: Long) {
     ensurePlaybackServiceStarted()
     crossfadeJob?.cancel()
     val outgoing = player
     val incomingIdx = 1 - activeDeckIndex
     val incoming = deckPlayers[incomingIdx]
-    val targetVol = baseDeckVolume()
     val overlapMs = MusicoletEngine
       .computeCrossfadeTriggerMs(_uiState.value.durationMs, _uiState.value.crossfade)
       .coerceIn(1_000L, 12_000L)
@@ -952,18 +992,25 @@ class MusicoletViewModel(application: Application) : AndroidViewModel(applicatio
     crossfadeJob = viewModelScope.launch {
       val stepMs = 40L
       val steps = (overlapMs / stepMs).toInt().coerceAtLeast(1)
-      val outgoingStartVol = outgoing.volume.coerceIn(0f, targetVol)
+      val startedAt = android.os.SystemClock.elapsedRealtime()
+      MornicaLog.d(CROSSFADE_TAG, "start overlapMs=" + overlapMs + " steps=" + steps + " to=" + track.id)
+      // Gains are relative to the live base volume (EQ preamp x focus duck), so a duck that starts or
+      // ends mid-crossfade scales both decks together and the equal-power balance is preserved.
+      val outgoingRel = (outgoing.volume / baseDeckVolume().coerceAtLeast(0.01f)).coerceIn(0f, 1f)
       for (i in 1..steps) {
         delay(stepMs)
         val progress = (i.toFloat() / steps.toFloat()).coerceIn(0f, 1f)
         val gains = MusicoletEngine.equalPowerCrossfadeGains(progress)
-        outgoing.volume = outgoingStartVol * gains.outgoing
-        incoming.volume = targetVol * gains.incoming
+        val liveVol = baseDeckVolume()
+        outgoing.volume = liveVol * outgoingRel * gains.outgoing
+        incoming.volume = liveVol * gains.incoming
       }
+      val finalVol = baseDeckVolume()
       outgoing.pause()
       outgoing.seekTo(0L)
-      outgoing.volume = targetVol
-      incoming.volume = targetVol
+      outgoing.volume = finalVol
+      incoming.volume = finalVol
+      MornicaLog.d(CROSSFADE_TAG, "done overlapMs=" + overlapMs + " elapsedMs=" + (android.os.SystemClock.elapsedRealtime() - startedAt))
     }
   }
 
@@ -985,10 +1032,21 @@ class MusicoletViewModel(application: Application) : AndroidViewModel(applicatio
     }
   }
 
+  /**
+   * Starts the media service and binds a MediaController to its session. Binding keeps the session
+   * registered and lets the service promote itself to a foreground media service (with the media
+   * notification) while audio plays. Playing state still comes from the player callbacks.
+   */
   private fun ensurePlaybackServiceStarted() {
+    val app = getApplication<Application>()
     if (!playbackDecks.hasMediaSession) {
-      val app = getApplication<Application>()
+      mediaControllerFuture?.let { MediaController.releaseFuture(it) }
+      mediaControllerFuture = null
       app.startService(Intent(app, MornicaPlaybackService::class.java))
+    }
+    if (mediaControllerFuture == null) {
+      val token = SessionToken(app, ComponentName(app, MornicaPlaybackService::class.java))
+      mediaControllerFuture = MediaController.Builder(app, token).buildAsync()
     }
   }
 
@@ -1018,6 +1076,25 @@ class MusicoletViewModel(application: Application) : AndroidViewModel(applicatio
       )
     }
     persistQueues()
+  }
+
+  private fun handlePlaybackFailure(error: PlaybackException) {
+    val state = _uiState.value
+    val decision = PlaybackPolicies.onPlaybackFailure(
+      previousConsecutiveFailures = consecutivePlayFailures,
+      queueSize = state.activeQueue.trackIds.size,
+    )
+    consecutivePlayFailures = if (decision.skipToNext) decision.consecutiveFailures else 0
+    MornicaLog.w(
+      "MornicaPlayback",
+      "Playback failed: " + error.errorCodeName + ", failures in a row=" + decision.consecutiveFailures +
+        ", skip=" + decision.skipToNext,
+      error,
+    )
+    _uiState.update { it.copy(isPlaying = false) }
+    if (decision.skipToNext) skipNext(isAutoAdvance = true)
+    // Set after skipNext so an end-of-queue notice cannot hide the failure.
+    _uiState.update { it.copy(statusMessage = decision.message) }
   }
 
   fun skipNext(isAutoAdvance: Boolean = false) {
@@ -1283,44 +1360,38 @@ class MusicoletViewModel(application: Application) : AndroidViewModel(applicatio
   }
 
   fun setSleepTimer(minutes: Int?) {
-    sleepJob?.cancel()
-    sleepJob = null
     if (minutes == null || minutes <= 0) {
-      _uiState.update {
-        it.copy(
-          sleepTimerMinutes = null,
-          sleepTimerRemainingSec = null,
-          statusMessage = "Sleep timer cleared.",
-        )
-      }
+      playbackDecks.sleepTimer.cancel()
+      _uiState.update { it.copy(statusMessage = "Sleep timer cleared.") }
       return
     }
-    val totalSec = minutes * 60
+    playbackDecks.sleepTimer.startCountdown(minutes)
     _uiState.update {
-      it.copy(
-        sleepTimerMinutes = minutes,
-        sleepTimerRemainingSec = totalSec,
-        isSleepTimerDialogOpen = false,
-        statusMessage = "Sleep timer set for $minutes min.",
-      )
+      it.copy(isSleepTimerDialogOpen = false, statusMessage = "Sleep timer set for $minutes min.")
     }
-    sleepJob = viewModelScope.launch {
-      var remaining = totalSec
-      while (remaining > 0) {
-        delay(1_000L)
-        remaining -= 1
-        if (remaining <= 0) {
-          player.pause()
-          _uiState.update {
-            it.copy(
-              sleepTimerMinutes = null,
-              sleepTimerRemainingSec = null,
-              statusMessage = "Sleep timer ended — playback paused.",
-            )
-          }
-          break
+  }
+
+  fun setSleepTimerEndOfTrack() {
+    playbackDecks.sleepTimer.startEndOfTrack()
+    _uiState.update {
+      it.copy(isSleepTimerDialogOpen = false, statusMessage = "Sleep timer: pausing at the end of this track.")
+    }
+  }
+
+  private fun observeSleepTimer() {
+    viewModelScope.launch {
+      var lastFired = playbackDecks.sleepTimer.state.value.firedCount
+      playbackDecks.sleepTimer.state.collect { s ->
+        val fired = s.firedCount != lastFired
+        lastFired = s.firedCount
+        _uiState.update {
+          it.copy(
+            sleepTimerMinutes = s.presetMinutes,
+            sleepTimerEndOfTrack = s.endOfTrack,
+            sleepTimerRemainingSec = if (s.active) s.remainingSec ?: it.sleepTimerRemainingSec.takeIf { s.endOfTrack } else null,
+            statusMessage = if (fired) "Sleep timer ended — playback paused." else it.statusMessage,
+          )
         }
-        _uiState.update { it.copy(sleepTimerRemainingSec = remaining) }
       }
     }
   }
@@ -1330,6 +1401,16 @@ class MusicoletViewModel(application: Application) : AndroidViewModel(applicatio
     if (target.sourceType != TrackSourceType.DEVICE) return
     val wasActive = _uiState.value.activeTrack?.id == trackId
     if (wasActive) player.pause()
+
+    val remainingUris = _uiState.value.tracks.filterNot { it.id == trackId }.map { it.uri }
+    if (UriGrantPolicy.shouldReleaseGrant(target.uri, remainingUris)) {
+      runCatching {
+        getApplication<Application>().contentResolver.releasePersistableUriPermission(
+          Uri.parse(target.uri),
+          Intent.FLAG_GRANT_READ_URI_PERMISSION,
+        )
+      }.onFailure { MornicaLog.w("MornicaImport", "No persisted grant to release for removed track", it) }
+    }
 
     _uiState.update { prev ->
       val nextTracks = prev.tracks.filterNot { it.id == trackId }
@@ -1364,19 +1445,57 @@ class MusicoletViewModel(application: Application) : AndroidViewModel(applicatio
   fun importAudioUris(uris: List<Uri>) {
     if (uris.isEmpty()) return
     val app = getApplication<Application>()
-    val imported = mutableListOf<OfflineTrack>()
-    for (uri in uris) {
-      runCatching {
-        app.contentResolver.takePersistableUriPermission(
-          uri,
-          Intent.FLAG_GRANT_READ_URI_PERMISSION,
+    _uiState.update { it.copy(importingFileCount = it.importingFileCount + uris.size, importError = null) }
+    viewModelScope.launch {
+      // Metadata extraction (MediaMetadataRetriever) can take hundreds of ms per file; keep it off
+      // the main thread so a large import cannot freeze the UI or trigger an ANR.
+      var grantFailures = 0
+      val imported = try {
+        withContext(Dispatchers.IO) {
+          uris.map { uri ->
+            val grant = runCatching {
+              app.contentResolver.takePersistableUriPermission(
+                uri,
+                Intent.FLAG_GRANT_READ_URI_PERMISSION,
+              )
+            }
+            grant.exceptionOrNull()?.let {
+              MornicaLog.w("MornicaImport", "Could not persist read access for an imported file", it)
+              grantFailures += 1
+            }
+            readMetadataForUri(app, uri)
+          }
+        }
+      } catch (e: CancellationException) {
+        throw e
+      } catch (e: Exception) {
+        MornicaLog.w("MornicaImport", "Import of " + uris.size + " file(s) failed", e)
+        reportImportError("Couldn't read the selected files. Try again or pick different files.")
+        null
+      } finally {
+        _uiState.update { it.copy(importingFileCount = (it.importingFileCount - uris.size).coerceAtLeast(0)) }
+      }
+      if (imported != null) applyImportedTracks(imported)
+      if (grantFailures > 0) {
+        // Not swallowed: these files play now but lose access after a restart (pruned on next launch).
+        reportImportError(
+          "Couldn't keep access to $grantFailures file(s). They play for now but will be removed after a " +
+            "restart. Re-import them, or remove some old imports first.",
         )
       }
-      val track = readMetadataForUri(app, uri)
-      imported += track
     }
-    val existingIds = _uiState.value.tracks.map { it.id }.toSet()
-    val deduped = imported.filter { it.id !in existingIds }
+  }
+
+  fun reportImportError(message: String) {
+    _uiState.update { it.copy(importError = message) }
+  }
+
+  fun dismissImportError() {
+    _uiState.update { it.copy(importError = null) }
+  }
+
+  private fun applyImportedTracks(imported: List<OfflineTrack>) {
+    val deduped = MusicoletEngine.dedupeImportedTracks(_uiState.value.tracks, imported)
     if (deduped.isEmpty()) {
       _uiState.update { it.copy(statusMessage = "Selected files are already in your library.") }
       return
@@ -1400,38 +1519,45 @@ class MusicoletViewModel(application: Application) : AndroidViewModel(applicatio
 
   private fun readMetadataForUri(context: Context, uri: Uri): OfflineTrack {
     var displayName = "Local Track"
+    var sizeBytes: Long? = null
     runCatching {
-      context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+      context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)
         ?.use { cursor ->
           if (cursor.moveToFirst()) {
             val idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
             if (idx >= 0) displayName = cursor.getString(idx) ?: displayName
+            val sizeIdx = cursor.getColumnIndex(OpenableColumns.SIZE)
+            if (sizeIdx >= 0 && !cursor.isNull(sizeIdx)) sizeBytes = cursor.getLong(sizeIdx)
           }
         }
     }
-    val cleanBase = displayName.substringBeforeLast('.').ifBlank { "Local Track" }
+    val cleanBase = MusicoletEngine.sanitizeTagText(displayName.substringBeforeLast('.')) ?: "Local Track"
     val retriever = MediaMetadataRetriever()
     var title = cleanBase
     var artist = "Device Library"
     var album = "Local Device Audio"
     var durationMs = 180_000L
+    var extractedDurationMs: Long? = null
     var year = 2026
     runCatching {
       retriever.setDataSource(context, uri)
-      retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_TITLE)
-        ?.takeIf { it.isNotBlank() }?.let { title = it }
-      retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ARTIST)
-        ?.takeIf { it.isNotBlank() }?.let { artist = it }
-      retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ALBUM)
-        ?.takeIf { it.isNotBlank() }?.let { album = it }
+      MusicoletEngine.sanitizeTagText(retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_TITLE))
+        ?.let { title = it }
+      MusicoletEngine.sanitizeTagText(retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ARTIST))
+        ?.let { artist = it }
+      MusicoletEngine.sanitizeTagText(retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ALBUM))
+        ?.let { album = it }
       retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
-        ?.toLongOrNull()?.takeIf { it > 0L }?.let { durationMs = it }
+        ?.toLongOrNull()?.takeIf { it > 0L }?.let {
+          durationMs = it
+          extractedDurationMs = it
+        }
       retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_YEAR)
         ?.toIntOrNull()?.takeIf { it in 1900..2100 }?.let { year = it }
     }
     runCatching { retriever.release() }
     return OfflineTrack(
-      id = "device-${uri.toString().hashCode()}",
+      id = MusicoletEngine.importTrackId(uri.toString()),
       title = title,
       artist = artist,
       album = album,
@@ -1440,6 +1566,7 @@ class MusicoletViewModel(application: Application) : AndroidViewModel(applicatio
       uri = uri.toString(),
       releaseYear = year,
       sourceType = TrackSourceType.DEVICE,
+      contentKey = MusicoletEngine.importContentKey(displayName, sizeBytes, extractedDurationMs),
     )
   }
 
@@ -1669,7 +1796,8 @@ class MusicoletViewModel(application: Application) : AndroidViewModel(applicatio
           .put("folderName", t.folderName)
           .put("durationMs", t.durationMs)
           .put("uri", t.uri)
-          .put("releaseYear", t.releaseYear),
+          .put("releaseYear", t.releaseYear)
+          .put("contentKey", t.contentKey ?: JSONObject.NULL),
       )
     }
     prefs.edit().putString("device_tracks_json", arr.toString()).apply()
@@ -1691,6 +1819,7 @@ class MusicoletViewModel(application: Application) : AndroidViewModel(applicatio
           uri = obj.getString("uri"),
           releaseYear = obj.optInt("releaseYear", 2026),
           sourceType = TrackSourceType.DEVICE,
+          contentKey = if (obj.isNull("contentKey")) null else obj.optString("contentKey").takeIf { it.isNotEmpty() },
         )
       }
     }.getOrElse { emptyList() }
@@ -1698,19 +1827,23 @@ class MusicoletViewModel(application: Application) : AndroidViewModel(applicatio
 
   override fun onCleared() {
     super.onCleared()
+    playbackDecks.focus.onDuckFactorChanged = null
     stopPositionLoop()
     if (crossfadeJob?.isActive == true) {
       crossfadeJob?.cancel()
       standbyPlayer.pause()
       player.volume = baseDeckVolume()
     }
-    sleepJob?.cancel()
+    playbackDecks.sleepTimer.onGainChanged = null
     persistQueues()
-    runCatching { audioEq?.release() }
-    runCatching { bassBoost?.release() }
-    runCatching { virtualizer?.release() }
-    runCatching { loudnessEnhancer?.release() }
+    deckEffects.forEachIndexed { idx, fx ->
+      fx?.release()
+      deckEffects[idx] = null
+    }
     playerListeners.forEach { (exo, listener) -> exo.removeListener(listener) }
+    MediaSkipBridge.handler = null
+    mediaControllerFuture?.let { MediaController.releaseFuture(it) }
+    mediaControllerFuture = null
     playbackDecks.releaseOwner()
   }
 }

@@ -2,8 +2,9 @@ package com.shadowspark.morontomornica
 
 import com.shadowspark.morontomornica.domain.MusicoletEngine
 import com.shadowspark.morontomornica.domain.TrackTagPatch
+import com.shadowspark.morontomornica.model.AUDIO_IMPORT_MIME_TYPES
 import com.shadowspark.morontomornica.model.CrossfadeSettings
-import com.shadowspark.morontomornica.model.DEFAULT_QUEUES
+import com.shadowspark.morontomornica.model.CustomPlaylist
 import com.shadowspark.morontomornica.model.EQ_BAND_LABELS
 import com.shadowspark.morontomornica.model.EQ_PRESETS
 import com.shadowspark.morontomornica.model.EqualizerSettings
@@ -11,7 +12,6 @@ import com.shadowspark.morontomornica.model.MAX_QUEUES
 import com.shadowspark.morontomornica.model.PlaybackQueue
 import com.shadowspark.morontomornica.model.RepeatMode
 import com.shadowspark.morontomornica.model.SortOption
-import com.shadowspark.morontomornica.model.bundledOfflineTracks
 import com.shadowspark.morontomornica.model.parseLrcLyrics
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -24,7 +24,7 @@ class MusicoletEngineTest {
   @Test
   fun switchQueueWithResume_savesOutgoingPositionAndRestoresTarget() {
     val result = MusicoletEngine.switchQueueWithResume(
-      queues = DEFAULT_QUEUES,
+      queues = SAMPLE_QUEUES,
       activeQueueId = "queue-1",
       targetQueueId = "queue-2",
       currentPositionMs = 14_500L,
@@ -37,10 +37,10 @@ class MusicoletEngineTest {
 
   @Test
   fun createNewQueue_enforcesMaxQueuesAndNonEmptyName() {
-    val empty = MusicoletEngine.createNewQueue(DEFAULT_QUEUES, "   ")
+    val empty = MusicoletEngine.createNewQueue(SAMPLE_QUEUES, "   ")
     assertNull(empty.created)
 
-    var current = DEFAULT_QUEUES
+    var current = SAMPLE_QUEUES
     while (current.size < MAX_QUEUES) {
       val res = MusicoletEngine.createNewQueue(current, "Extra ${current.size}")
       assertNotNull(res.created)
@@ -53,7 +53,7 @@ class MusicoletEngineTest {
 
   @Test
   fun deleteQueueById_refusesDeletingLastQueue() {
-    val res = MusicoletEngine.deleteQueueById(listOf(DEFAULT_QUEUES.first()), "queue-1", "queue-1")
+    val res = MusicoletEngine.deleteQueueById(listOf(SAMPLE_QUEUES.first()), "queue-1", "queue-1")
     assertFalse(res.deleted)
     assertEquals(1, res.queues.size)
   }
@@ -81,7 +81,7 @@ class MusicoletEngineTest {
 
   @Test
   fun filterSortAndTags_updateMetadata() {
-    val tracks = bundledOfflineTracks()
+    val tracks = sampleTracks()
     val filtered = MusicoletEngine.filterAndSortTracks(tracks, "lekki", SortOption.TITLE)
     assertEquals(1, filtered.size)
     assertEquals("track-lekki-logdrum", filtered.first().id)
@@ -109,7 +109,7 @@ class MusicoletEngineTest {
   fun clampEqualizerAndCrossfade_bounds10BandsAnd0To12Seconds() {
     assertEquals(10, EQ_BAND_LABELS.size)
     assertEquals(
-      listOf("Afrobeats Bass", "Amapiano Log Drum", "Gospel", "Highlife", "Flat"),
+      listOf("Afrobeats Bass", "Afrobeats Punch", "Amapiano Log Drum", "Gospel", "Highlife", "Flat"),
       EQ_PRESETS.map { it.name },
     )
 
@@ -177,7 +177,7 @@ class MusicoletEngineTest {
     assertTrue(MusicoletEngine.shouldShowRatingPrompt(5, hasDismissedOrRated = false))
     assertFalse(MusicoletEngine.shouldShowRatingPrompt(5, hasDismissedOrRated = true))
 
-    val tracks = bundledOfflineTracks()
+    val tracks = sampleTracks()
     val smart = MusicoletEngine.buildGenreSmartPlaylists(tracks)
     assertEquals(listOf("Afrobeats", "Amapiano", "Gospel", "Highlife"), smart.map { it.genre })
     assertTrue(smart.all { it.tracks.isNotEmpty() })
@@ -224,4 +224,58 @@ class MusicoletEngineTest {
       ),
     )
   }
+
+  @Test
+  fun sanitizeTagText_stripsBomZeroWidthAndControlCharacters() {
+    assertEquals("If Love Is A Crime", MusicoletEngine.sanitizeTagText("\uFEFFIf Love Is A Crime"))
+    assertEquals("2Baba", MusicoletEngine.sanitizeTagText("  \uFEFF2Baba\u200B "))
+    assertEquals("AB", MusicoletEngine.sanitizeTagText("A\u0000B"))
+    assertEquals(null, MusicoletEngine.sanitizeTagText("\uFEFF \u200B"))
+    assertEquals(null, MusicoletEngine.sanitizeTagText(null))
+    assertEquals("Ẹ̀ṣọ́", MusicoletEngine.sanitizeTagText("Ẹ̀ṣọ́"))
+  }
+
+  @Test
+  fun audioImportMimeTypes_coverCommonLocalAudioFormats() {
+    val required = listOf(
+      "audio/*", "audio/mpeg", "audio/mp4", "audio/x-m4a", "audio/flac", "audio/x-flac",
+      "audio/ogg", "application/ogg", "audio/wav", "audio/x-wav",
+    )
+    required.forEach { type ->
+      org.junit.Assert.assertTrue("missing $type", type in AUDIO_IMPORT_MIME_TYPES)
+    }
+    assertEquals(AUDIO_IMPORT_MIME_TYPES.size, AUDIO_IMPORT_MIME_TYPES.toSet().size)
+  }
+
+  @Test
+  fun pruneMissingTrackRefs_dropsRemovedBundledIdsFromQueuesPlaylistsAndFavourites() {
+    val kept = "dev-123"
+    val queues = listOf(
+      PlaybackQueue("queue-1", "Q1", listOf("track-eko-neon", kept, "track-lekki-logdrum"), "track-eko-neon", 42_000L),
+      PlaybackQueue("queue-2", "Q2", listOf(kept), kept, 7_000L),
+      PlaybackQueue("queue-3", "Q3", listOf("track-grace-overflow"), "track-grace-overflow", 1_000L),
+    )
+    val playlists = listOf(CustomPlaylist("pl-roadtrip", "Road", listOf("track-eko-neon", kept)))
+    val res = MusicoletEngine.pruneMissingTrackRefs(queues, playlists, listOf("track-abuja-highlife", kept), setOf(kept))
+
+    assertTrue(res.changed)
+    assertEquals(listOf(kept), res.queues[0].trackIds)
+    assertEquals(kept, res.queues[0].currentTrackId)
+    assertEquals(0L, res.queues[0].positionMs)
+    assertEquals(7_000L, res.queues[1].positionMs) // untouched queue keeps its resume point
+    assertEquals(emptyList<String>(), res.queues[2].trackIds)
+    assertNull(res.queues[2].currentTrackId)
+    assertEquals(listOf(kept), res.playlists[0].trackIds)
+    assertEquals(listOf(kept), res.favoriteTrackIds)
+
+    val again = MusicoletEngine.pruneMissingTrackRefs(res.queues, res.playlists, res.favoriteTrackIds, setOf(kept))
+    assertFalse(again.changed)
+  }
+
+  @Test
+  fun freshInstallDefaults_haveNoBundledTracks() {
+    assertTrue(com.shadowspark.morontomornica.model.DEFAULT_QUEUES.all { it.trackIds.isEmpty() && it.currentTrackId == null })
+    assertTrue(com.shadowspark.morontomornica.model.DEFAULT_PLAYLISTS.all { it.trackIds.isEmpty() })
+  }
+
 }

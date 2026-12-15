@@ -3,6 +3,7 @@ package com.shadowspark.morontomornica.playback
 import android.content.Context
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
+import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.session.MediaSession
 
@@ -14,14 +15,24 @@ class MornicaPlaybackDecks private constructor(context: Context) {
           .setUsage(C.USAGE_MEDIA)
           .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
           .build(),
-        true,
+        // handleAudioFocus=false: focus is owned once, app-wide, by MornicaAudioFocus (see below).
+        false,
       )
       setHandleAudioBecomingNoisy(true)
     }
   }
 
+  /** What the MediaSession sees: each deck wrapped so next/previous reach the queue skip logic. */
+  val sessionPlayers: List<Player> = players.map { MornicaSessionPlayer(it) }
+
   var activeDeckIndex: Int = 0
     private set
+
+  /** The single audio focus owner for both decks; lives as long as the decks, with or without an Activity. */
+  val focus = MornicaAudioFocus(context, players) { activePlayer }
+
+  /** Sleep timer lives here (not in the Activity/ViewModel) so it survives backgrounding. */
+  val sleepTimer = MornicaSleepTimer(players, { activePlayer })
 
   private var ownerCount = 0
   private var mediaSession: MediaSession? = null
@@ -29,17 +40,20 @@ class MornicaPlaybackDecks private constructor(context: Context) {
   val activePlayer: ExoPlayer
     get() = players[activeDeckIndex]
 
+  val activeSessionPlayer: Player
+    get() = sessionPlayers[activeDeckIndex]
+
   val hasMediaSession: Boolean
     get() = mediaSession != null
 
   fun setActiveDeck(index: Int) {
     activeDeckIndex = index.coerceIn(players.indices)
-    mediaSession?.player = activePlayer
+    mediaSession?.player = activeSessionPlayer
   }
 
   fun attachSession(session: MediaSession) {
     mediaSession = session
-    session.player = activePlayer
+    session.player = activeSessionPlayer
   }
 
   fun detachSession(session: MediaSession) {
@@ -58,7 +72,11 @@ class MornicaPlaybackDecks private constructor(context: Context) {
         false
       }
     }
-    if (shouldRelease) players.forEach(ExoPlayer::release)
+    if (shouldRelease) {
+      sleepTimer.release()
+      focus.release()
+      players.forEach(ExoPlayer::release)
+    }
   }
 
   companion object {

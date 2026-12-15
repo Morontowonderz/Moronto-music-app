@@ -1,5 +1,6 @@
 package com.shadowspark.morontomornica.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.LinearEasing
@@ -8,10 +9,13 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -22,6 +26,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
@@ -96,6 +101,7 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -103,20 +109,33 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import com.shadowspark.morontomornica.domain.MusicoletEngine
 import com.shadowspark.morontomornica.domain.MusicoletUiState
 import com.shadowspark.morontomornica.domain.MusicoletViewModel
@@ -124,6 +143,7 @@ import com.shadowspark.morontomornica.domain.TrackTagPatch
 import com.shadowspark.morontomornica.i18n.AppLanguage
 import com.shadowspark.morontomornica.i18n.MorontoLocalizedStrings
 import com.shadowspark.morontomornica.i18n.morontoStringsFor
+import com.shadowspark.morontomornica.model.AUDIO_IMPORT_MIME_TYPES
 import com.shadowspark.morontomornica.model.BLOG_PREVIEW_POSTS
 import com.shadowspark.morontomornica.model.EQ_BAND_LABELS
 import com.shadowspark.morontomornica.model.EQ_PRESETS
@@ -154,6 +174,15 @@ fun MornicaApp(viewModel: MusicoletViewModel) {
       }
     }
 
+  // Import is Storage Access Framework only (no runtime media permission, no MediaStore scan).
+  val openAudioPicker: () -> Unit = {
+    try {
+      audioPicker.launch(AUDIO_IMPORT_MIME_TYPES)
+    } catch (e: android.content.ActivityNotFoundException) {
+      viewModel.reportImportError("No file picker found on this phone, so music can't be added right now.")
+    }
+  }
+
   val filteredTracks = remember(state.tracks, state.searchQuery, state.sortOption) {
     MusicoletEngine.filterAndSortTracks(state.tracks, state.searchQuery, state.sortOption)
   }
@@ -163,6 +192,8 @@ fun MornicaApp(viewModel: MusicoletViewModel) {
       state.selectedTab == LibraryViewTab.FOLDERS ||
       state.selectedTab == LibraryViewTab.ALBUMS ||
       state.selectedTab == LibraryViewTab.ARTISTS
+
+  NotificationPermissionEffect(playingAfterOnboarding = state.hasCompletedOnboarding && state.isPlaying)
 
   Box(modifier = Modifier.fillMaxSize()) {
     Scaffold(
@@ -183,7 +214,7 @@ fun MornicaApp(viewModel: MusicoletViewModel) {
             onOpenTimer = { viewModel.setSleepTimerDialogOpen(true) },
             onOpenUpgrade = { viewModel.selectTab(LibraryViewTab.UPGRADE) },
             onSelectLanguage = { viewModel.setLanguage(it) },
-            onImportAudio = { audioPicker.launch(arrayOf("audio/*")) },
+            onImportAudio = openAudioPicker,
           )
           if (state.statusMessage != null) {
             Row(
@@ -198,7 +229,8 @@ fun MornicaApp(viewModel: MusicoletViewModel) {
                 text = state.statusMessage!!,
                 color = MornicaAmberStart,
                 fontSize = 12.sp,
-                modifier = Modifier.weight(1f),
+                // Announced by TalkBack (playback failures, imports, sleep timer) without stealing focus.
+                modifier = Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite },
               )
               IconButton(
                 onClick = { viewModel.dismissStatus() },
@@ -254,7 +286,7 @@ fun MornicaApp(viewModel: MusicoletViewModel) {
             state = state,
             strings = strings,
             viewModel = viewModel,
-            onImportAudio = { audioPicker.launch(arrayOf("audio/*")) },
+            onImportAudio = openAudioPicker,
           )
           LibraryViewTab.QUEUES -> QueuesScreen(state = state, viewModel = viewModel)
           LibraryViewTab.PLAYLISTS -> PlaylistsScreen(
@@ -285,7 +317,7 @@ fun MornicaApp(viewModel: MusicoletViewModel) {
           LibraryViewTab.STORAGE -> StorageScreen(
             state = state,
             viewModel = viewModel,
-            onImportAudio = { audioPicker.launch(arrayOf("audio/*")) },
+            onImportAudio = openAudioPicker,
           )
           LibraryViewTab.GUIDE -> GuideScreen(strings = strings, viewModel = viewModel)
           LibraryViewTab.SPONSOR -> SponsorScreen(state = state, viewModel = viewModel)
@@ -313,15 +345,11 @@ fun MornicaApp(viewModel: MusicoletViewModel) {
     }
 
     if (!state.showSplash && !state.hasCompletedOnboarding) {
-      OnboardingDialog(
+      OnboardingScreen(
         state = state,
-        onImportAudio = { audioPicker.launch(arrayOf("audio/*")) },
+        onImportAudio = openAudioPicker,
         onPickEqPreset = { presetId -> viewModel.applyEqPreset(presetId, bypassGate = true) },
-        onFinishFree = { viewModel.completeOnboarding() },
-        onUpgradePro = {
-          viewModel.completeOnboarding()
-          viewModel.selectTab(LibraryViewTab.UPGRADE)
-        },
+        onFinish = { viewModel.completeOnboarding() },
       )
     }
 
@@ -544,11 +572,12 @@ private fun MusicoletTopBar(
         onClick = onImportAudio,
         shape = RoundedCornerShape(10.dp),
         color = MornicaEmerald,
+        modifier = Modifier.semantics { role = Role.Button },
       ) {
         Box(modifier = Modifier.padding(horizontal = 9.dp, vertical = 7.dp), contentAlignment = Alignment.Center) {
           Icon(
             Icons.Rounded.CreateNewFolder,
-            contentDescription = "Import Audio",
+            contentDescription = "Add music from phone storage",
             tint = Color(0xFF04130E),
             modifier = Modifier.size(17.dp),
           )
@@ -689,19 +718,24 @@ private fun TrackRowCard(
   val isSaved = track.id in state.favoriteTrackIds
   var menuOpen by remember { mutableStateOf(false) }
 
+  val rowLabel = track.title + ", " + track.artist + ", " + MusicoletEngine.formatDurationMs(track.durationMs)
   Surface(
     onClick = { viewModel.playTrackInActiveQueue(track.id, 0L) },
-    shape = RoundedCornerShape(14.dp),
+    shape = RoundedCornerShape(12.dp),
     color = if (isActive) MornicaSlateElevated else MornicaSlateCard,
     border = BorderStroke(1.dp, if (isActive) MornicaEmerald else MornicaSlateBorder),
-    modifier = Modifier.fillMaxWidth(),
+    // One TalkBack stop per row reading "Title, Artist, 3:35": the clickable Surface merges its
+    // children, whose text is replaced by that single label (favourite and options stay separate buttons).
+    modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp).semantics {
+      if (isActive) stateDescription = if (state.isPlaying) "Now playing" else "Current track, paused"
+    },
   ) {
     Row(
-      modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+      modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
       verticalAlignment = Alignment.CenterVertically,
     ) {
       Surface(
-        shape = RoundedCornerShape(10.dp),
+        shape = RoundedCornerShape(12.dp),
         color = if (isActive) MornicaEmeraldDark else MornicaSlateHeader,
         border = BorderStroke(1.dp, if (isActive) MornicaEmerald else MornicaSlateBorder),
         modifier = Modifier.size(44.dp),
@@ -715,7 +749,7 @@ private fun TrackRowCard(
         }
       }
       Spacer(modifier = Modifier.width(10.dp))
-      Column(modifier = Modifier.weight(1f)) {
+      Column(modifier = Modifier.weight(1f).clearAndSetSemantics { contentDescription = rowLabel }) {
         Text(
           text = track.title,
           color = if (isActive) MornicaEmerald else MornicaTextLight,
@@ -732,7 +766,7 @@ private fun TrackRowCard(
           overflow = TextOverflow.Ellipsis,
         )
         Text(
-          text = "${track.folderName} · ${MusicoletEngine.formatDurationMs(track.durationMs)} · ${track.releaseYear}",
+          text = "${track.folderName} · ${track.releaseYear}",
           color = MornicaCyan,
           fontSize = 11.sp,
           fontWeight = FontWeight.SemiBold,
@@ -741,26 +775,30 @@ private fun TrackRowCard(
         )
       }
 
-      IconButton(onClick = { viewModel.setSharingTrackId(track.id) }) {
-        Icon(
-          imageVector = Icons.Rounded.Share,
-          contentDescription = "Share WhatsApp Status Card",
-          tint = MornicaCyan,
-          modifier = Modifier.size(19.dp),
-        )
-      }
+      // Fixed-width, end-aligned, tabular digits so durations line up down the list.
+      // Share stays reachable from the track options menu.
+      Text(
+        text = MusicoletEngine.formatDurationMs(track.durationMs),
+        color = MornicaTextMuted,
+        fontSize = 12.sp,
+        fontWeight = FontWeight.Medium,
+        style = TextStyle(fontFeatureSettings = "tnum"),
+        textAlign = TextAlign.End,
+        maxLines = 1,
+        modifier = Modifier.width(44.dp).clearAndSetSemantics { },
+      )
 
       IconButton(onClick = { viewModel.toggleFavorite(track.id) }) {
         Icon(
           imageVector = if (isSaved) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-          contentDescription = "Favorite",
+          contentDescription = if (isSaved) "Remove " + track.title + " from favourites" else "Add " + track.title + " to favourites",
           tint = if (isSaved) MornicaDangerRed else MornicaTextMuted,
         )
       }
 
       Box {
         IconButton(onClick = { menuOpen = true }) {
-          Icon(Icons.Rounded.MoreVert, contentDescription = "Track options", tint = MornicaTextMuted)
+          Icon(Icons.Rounded.MoreVert, contentDescription = "More options for " + track.title, tint = MornicaTextMuted)
         }
         DropdownMenu(
           expanded = menuOpen,
@@ -836,11 +874,58 @@ private fun TracksScreen(
     contentPadding = PaddingValues(bottom = 16.dp),
     verticalArrangement = Arrangement.spacedBy(10.dp),
   ) {
+    if (state.importingFileCount > 0) {
+      item {
+        // Static (no spinner) so it also respects reduced-motion settings.
+        Surface(
+          shape = RoundedCornerShape(24.dp),
+          color = MornicaSlateElevated,
+          border = BorderStroke(1.dp, MornicaCyan),
+          modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
+        ) {
+          Row(
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+          ) {
+            Icon(Icons.Rounded.MusicNote, contentDescription = null, tint = MornicaCyan)
+            Column {
+              Text(
+                text = "Importing " + state.importingFileCount + " file(s)…",
+                color = MornicaTextLight,
+                fontWeight = FontWeight.Bold,
+                fontSize = 14.sp,
+              )
+              Text(
+                text = "Reading titles and durations on your phone. You fit keep using the app.",
+                color = MornicaTextMuted,
+                fontSize = 12.sp,
+              )
+            }
+          }
+        }
+      }
+    }
+
+    val importError = state.importError
+    if (importError != null) {
+      item {
+        ImportErrorCard(
+          message = importError,
+          onRetry = {
+            viewModel.dismissImportError()
+            onImportAudio()
+          },
+          onDismiss = { viewModel.dismissImportError() },
+        )
+      }
+    }
+
     val activeTrack = state.activeTrack
     if (activeTrack != null) {
       item {
         Surface(
-          shape = RoundedCornerShape(16.dp),
+          shape = RoundedCornerShape(24.dp),
           color = MornicaSlateElevated,
           border = BorderStroke(1.dp, MornicaEmerald),
           modifier = Modifier.fillMaxWidth(),
@@ -974,10 +1059,10 @@ private fun TracksScreen(
       }
     }
 
-    if (deviceCount == 0) {
+    if (deviceCount == 0 && state.tracks.isNotEmpty()) {
       item {
         Surface(
-          shape = RoundedCornerShape(16.dp),
+          shape = RoundedCornerShape(24.dp),
           color = MornicaSlateCard,
           border = BorderStroke(1.dp, MornicaSlateBorder),
           modifier = Modifier.fillMaxWidth(),
@@ -1017,8 +1102,117 @@ private fun TracksScreen(
       }
     }
 
+    if (tracks.isEmpty()) {
+      item {
+        TracksEmptyState(
+          searchQuery = state.searchQuery,
+          importLabel = strings.importAudio,
+          onImportAudio = onImportAudio,
+          onClearSearch = { viewModel.setSearchQuery("") },
+        )
+      }
+    }
+
     items(tracks, key = { it.id }) { track ->
       TrackRowCard(track = track, state = state, viewModel = viewModel)
+    }
+  }
+}
+
+@Composable
+private fun ImportErrorCard(message: String, onRetry: () -> Unit, onDismiss: () -> Unit) {
+  Surface(
+    shape = RoundedCornerShape(24.dp),
+    color = MornicaSlateCard,
+    border = BorderStroke(1.dp, MornicaDangerRed),
+    modifier = Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite },
+  ) {
+    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+      Text("Import problem", color = MornicaDangerRed, fontWeight = FontWeight.ExtraBold, fontSize = 15.sp)
+      Text(message, color = MornicaTextLight, fontSize = 13.sp)
+      Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedButton(
+          onClick = onRetry,
+          border = BorderStroke(1.dp, MornicaEmerald),
+          shape = RoundedCornerShape(12.dp),
+          modifier = Modifier.heightIn(min = 48.dp),
+        ) {
+          Text("Try again", color = MornicaEmerald, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+        }
+        TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = 48.dp)) {
+          Text("Dismiss", color = MornicaTextMuted, fontSize = 13.sp)
+        }
+      }
+    }
+  }
+}
+
+@Composable
+private fun TracksEmptyState(
+  searchQuery: String,
+  importLabel: String,
+  onImportAudio: () -> Unit,
+  onClearSearch: () -> Unit,
+) {
+  val searching = searchQuery.isNotBlank()
+  Surface(
+    shape = RoundedCornerShape(24.dp),
+    color = MornicaSlateCard,
+    border = BorderStroke(1.dp, MornicaSlateBorder),
+    modifier = Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite },
+  ) {
+    Column(
+      modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 28.dp),
+      horizontalAlignment = Alignment.CenterHorizontally,
+      verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+      Icon(
+        imageVector = if (searching) Icons.Rounded.Search else Icons.Rounded.MusicNote,
+        contentDescription = null,
+        tint = MornicaEmerald,
+        modifier = Modifier.size(40.dp),
+      )
+      Text(
+        text = if (searching) "No track matches \u201c${searchQuery}\u201d" else "No music for here yet",
+        color = MornicaTextLight,
+        fontSize = 16.sp,
+        fontWeight = FontWeight.ExtraBold,
+        textAlign = TextAlign.Center,
+      )
+      Text(
+        text = if (searching) {
+          "Check the spelling or clear the search to see your whole library."
+        } else {
+          "Bring your Afrobeats, Amapiano, Highlife and gospel from your phone storage. Everything stays offline on this device, no account needed."
+        },
+        color = MornicaTextMuted,
+        fontSize = 13.sp,
+        textAlign = TextAlign.Center,
+      )
+      Spacer(modifier = Modifier.height(4.dp))
+      if (searching) {
+        OutlinedButton(
+          onClick = onClearSearch,
+          border = BorderStroke(1.dp, MornicaSlateBorder),
+          shape = RoundedCornerShape(12.dp),
+          modifier = Modifier.heightIn(min = 48.dp),
+        ) {
+          Text("Clear search", color = MornicaTextLight, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+        }
+      } else {
+        // Primary CTA: the only place the amber gradient is used on this screen.
+        Box(
+          modifier = Modifier
+            .heightIn(min = 48.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(Brush.horizontalGradient(listOf(MornicaAmberStart, MornicaAmberEnd)))
+            .clickable(role = Role.Button, onClick = onImportAudio)
+            .padding(horizontal = 28.dp),
+          contentAlignment = Alignment.Center,
+        ) {
+          Text(importLabel, color = Color(0xFF0B101B), fontWeight = FontWeight.ExtraBold, fontSize = 14.sp)
+        }
+      }
     }
   }
 }
@@ -1423,7 +1617,7 @@ private fun MiniPlayerBar(
       Row(
         modifier = Modifier
           .fillMaxWidth()
-          .clickable { onOpenNowPlaying() }
+          .clickable(onClickLabel = "Open Now Playing") { onOpenNowPlaying() }
           .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
       ) {
@@ -1448,15 +1642,15 @@ private fun MiniPlayerBar(
             overflow = TextOverflow.Ellipsis,
           )
         }
-        IconButton(onClick = onPrevious) {
-          Icon(Icons.Rounded.SkipPrevious, contentDescription = "Previous", tint = MornicaTextLight)
+        IconButton(onClick = onPrevious, modifier = Modifier.size(48.dp)) {
+          Icon(Icons.Rounded.SkipPrevious, contentDescription = "Previous track", tint = MornicaTextLight)
         }
         Box(
           modifier = Modifier
-            .size(42.dp)
+            .size(48.dp)
             .clip(CircleShape)
             .background(Brush.horizontalGradient(listOf(MornicaAmberStart, MornicaAmberEnd)))
-            .clickable { onTogglePlayPause() },
+            .clickable(role = Role.Button) { onTogglePlayPause() },
           contentAlignment = Alignment.Center,
         ) {
           Icon(
@@ -1465,8 +1659,8 @@ private fun MiniPlayerBar(
             tint = Color(0xFF0B101B),
           )
         }
-        IconButton(onClick = onNext) {
-          Icon(Icons.Rounded.SkipNext, contentDescription = "Next", tint = MornicaTextLight)
+        IconButton(onClick = onNext, modifier = Modifier.size(48.dp)) {
+          Icon(Icons.Rounded.SkipNext, contentDescription = "Next track", tint = MornicaTextLight)
         }
       }
     }
@@ -1485,20 +1679,20 @@ private fun NowPlayingFullDialog(
   val activeLyricIndex = parsedLyrics.indexOfLast { it.timeMs != null && state.positionMs >= it.timeMs }
   val isSaved = track.id in state.favoriteTrackIds
 
-  Dialog(
-    onDismissRequest = { viewModel.setNowPlayingOpen(false) },
-    properties = DialogProperties(usePlatformDefaultWidth = false),
-  ) {
+  // In-window overlay (not a Dialog): a Dialog window gets zero insets, which hid the transport
+  // controls under the navigation bar. safeDrawingPadding keeps them clear of the system bars.
+  BackHandler(onBack = { viewModel.setNowPlayingOpen(false) })
+  Box(modifier = Modifier.fillMaxSize()) {
     Surface(
       color = MornicaMidnightBg,
       modifier = Modifier
         .fillMaxSize()
-        .statusBarsPadding()
-        .navigationBarsPadding(),
+        .pointerInput(Unit) { detectTapGestures { } },
     ) {
       Column(
         modifier = Modifier
           .fillMaxSize()
+          .safeDrawingPadding()
           .padding(horizontal = 20.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.SpaceBetween,
       ) {
@@ -1557,6 +1751,7 @@ private fun NowPlayingFullDialog(
                 .clip(RoundedCornerShape(8.dp))
                 .background(if (selected) MornicaSlateCard else Color.Transparent)
                 .clickable { viewModel.setNowPlayingTab(idx) }
+                .heightIn(min = 48.dp)
                 .padding(vertical = 8.dp),
               contentAlignment = Alignment.Center,
             ) {
@@ -1577,7 +1772,8 @@ private fun NowPlayingFullDialog(
             border = BorderStroke(1.dp, MornicaSlateBorder),
             modifier = Modifier
               .fillMaxWidth()
-              .height(210.dp),
+              .weight(1f)
+              .heightIn(min = 120.dp),
           ) {
             Column(
               modifier = Modifier.fillMaxSize(),
@@ -1601,7 +1797,8 @@ private fun NowPlayingFullDialog(
             border = BorderStroke(1.dp, MornicaSlateBorder),
             modifier = Modifier
               .fillMaxWidth()
-              .height(210.dp),
+              .weight(1f)
+              .heightIn(min = 120.dp),
           ) {
             if (parsedLyrics.isEmpty()) {
               Column(
@@ -1642,7 +1839,8 @@ private fun NowPlayingFullDialog(
             border = BorderStroke(1.dp, MornicaSlateBorder),
             modifier = Modifier
               .fillMaxWidth()
-              .height(210.dp),
+              .weight(1f)
+              .heightIn(min = 120.dp),
           ) {
             LazyColumn(contentPadding = PaddingValues(12.dp)) {
               itemsIndexed(activeQueue.trackIds) { idx, id ->
@@ -1681,6 +1879,10 @@ private fun NowPlayingFullDialog(
               val selected = state.playbackRate == spd
               Surface(
                 onClick = { viewModel.setPlaybackRate(spd) },
+                modifier = Modifier.minimumInteractiveComponentSize().semantics {
+                  contentDescription = "Speed " + spd + "x"
+                  this.selected = selected
+                },
                 shape = RoundedCornerShape(8.dp),
                 color = if (selected) MornicaEmerald else MornicaSlateCard,
                 border = if (selected) null else BorderStroke(1.dp, MornicaSlateBorder),
@@ -1733,19 +1935,19 @@ private fun NowPlayingFullDialog(
           IconButton(onClick = { viewModel.toggleShuffle() }) {
             Icon(
               Icons.Rounded.Shuffle,
-              contentDescription = "Shuffle",
+              contentDescription = if (state.shuffleEnabled) "Shuffle on" else "Shuffle off",
               tint = if (state.shuffleEnabled) MornicaEmerald else MornicaTextMuted,
             )
           }
           IconButton(onClick = { viewModel.skipPrevious() }) {
-            Icon(Icons.Rounded.SkipPrevious, contentDescription = "Previous", tint = MornicaTextLight, modifier = Modifier.size(34.dp))
+            Icon(Icons.Rounded.SkipPrevious, contentDescription = "Previous track", tint = MornicaTextLight, modifier = Modifier.size(34.dp))
           }
           Box(
             modifier = Modifier
               .size(64.dp)
               .clip(CircleShape)
               .background(Brush.horizontalGradient(listOf(MornicaAmberStart, MornicaAmberEnd)))
-              .clickable { viewModel.togglePlayPause() },
+              .clickable(role = Role.Button) { viewModel.togglePlayPause() },
             contentAlignment = Alignment.Center,
           ) {
             Icon(
@@ -1756,12 +1958,16 @@ private fun NowPlayingFullDialog(
             )
           }
           IconButton(onClick = { viewModel.skipNext(false) }) {
-            Icon(Icons.Rounded.SkipNext, contentDescription = "Next", tint = MornicaTextLight, modifier = Modifier.size(34.dp))
+            Icon(Icons.Rounded.SkipNext, contentDescription = "Next track", tint = MornicaTextLight, modifier = Modifier.size(34.dp))
           }
           IconButton(onClick = { viewModel.cycleRepeatMode() }) {
             Icon(
               imageVector = if (state.repeatMode == RepeatMode.ONE) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat,
-              contentDescription = "Repeat",
+              contentDescription = when (state.repeatMode) {
+                RepeatMode.OFF -> "Repeat off"
+                RepeatMode.ALL -> "Repeat all"
+                RepeatMode.ONE -> "Repeat one"
+              },
               tint = if (state.repeatMode != RepeatMode.OFF) MornicaEmerald else MornicaTextMuted,
             )
           }
@@ -1771,6 +1977,7 @@ private fun NowPlayingFullDialog(
   }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun EqualizerDialog(
   state: MusicoletUiState,
@@ -1852,27 +2059,29 @@ private fun EqualizerDialog(
             )
           }
 
-          Row(
-            modifier = Modifier.horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+          // Every preset visible at once as 48dp chips (wraps instead of scrolling off-screen).
+          FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
           ) {
             EQ_PRESETS.forEach { preset ->
               val selected = eq.presetId == preset.id
               Surface(
                 onClick = { viewModel.applyEqPreset(preset.id, bypassGate = true) },
-                shape = RoundedCornerShape(8.dp),
+                shape = RoundedCornerShape(12.dp),
                 color = if (selected) MornicaEmerald else MornicaSlateCard,
                 border = if (selected) null else BorderStroke(1.dp, MornicaSlateBorder),
+                modifier = Modifier.heightIn(min = 48.dp),
               ) {
                 Row(
-                  modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                  modifier = Modifier.heightIn(min = 48.dp).padding(horizontal = 14.dp),
                   verticalAlignment = Alignment.CenterVertically,
                   horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                   Text(
                     preset.name,
-                    color = if (selected) Color(0xFF04130E) else MornicaTextMuted,
-                    fontSize = 11.sp,
+                    color = if (selected) Color(0xFF04130E) else MornicaTextLight,
+                    fontSize = 13.sp,
                     fontWeight = FontWeight.Bold,
                   )
                 }
@@ -1983,30 +2192,34 @@ private fun EqualizerDialog(
               Slider(
                 value = cf.durationSec.toFloat(),
                 onValueChange = { v ->
-                  val sec = v.toInt()
-                  viewModel.updateCrossfade(cf.copy(enabled = sec > 0, durationSec = sec))
+                  val sec = (v + 0.5f).toInt().coerceIn(0, 12)
+                  if (sec != cf.durationSec) {
+                    viewModel.updateCrossfade(cf.copy(enabled = sec > 0, durationSec = sec))
+                  }
                 },
                 valueRange = 0f..12f,
+                steps = 11,
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                 colors = SliderDefaults.colors(thumbColor = MornicaCyan, activeTrackColor = MornicaCyan),
               )
               Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
               ) {
                 listOf(0, 2, 4, 6, 8, 12).forEach { sec ->
                   val selected = cf.durationSec == sec && (sec == 0 || cf.enabled)
                   Surface(
                     onClick = { viewModel.updateCrossfade(cf.copy(enabled = sec > 0, durationSec = sec)) },
-                    shape = RoundedCornerShape(8.dp),
+                    shape = RoundedCornerShape(12.dp),
                     color = if (selected) MornicaCyan else MornicaSlateHeader,
                     border = if (selected) null else BorderStroke(1.dp, MornicaSlateBorder),
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.weight(1f).heightIn(min = 48.dp),
                   ) {
-                    Box(modifier = Modifier.padding(vertical = 6.dp), contentAlignment = Alignment.Center) {
+                    Box(modifier = Modifier.heightIn(min = 48.dp), contentAlignment = Alignment.Center) {
                       Text(
                         "${sec}s",
-                        color = if (selected) Color(0xFF04130E) else MornicaTextMuted,
-                        fontSize = 11.sp,
+                        color = if (selected) Color(0xFF04130E) else MornicaTextLight,
+                        fontSize = 13.sp,
                         fontWeight = FontWeight.Bold,
                       )
                     }
@@ -2072,44 +2285,74 @@ private fun EqualizerDialog(
   )
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun SleepTimerDialog(
   state: MusicoletUiState,
   viewModel: MusicoletViewModel,
 ) {
+  val context = LocalContext.current
+  val debuggable = remember {
+    (context.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0
+  }
+  val presets = if (debuggable) listOf(1, 15, 30, 45, 60) else listOf(15, 30, 45, 60)
+  val active = state.sleepTimerMinutes != null || state.sleepTimerEndOfTrack
   AlertDialog(
     onDismissRequest = { viewModel.setSleepTimerDialogOpen(false) },
-    containerColor = MornicaSlateHeader,
+    containerColor = MornicaSlateCard,
+    shape = RoundedCornerShape(24.dp),
     title = { Text("Sleep Timer", color = MornicaTextLight, fontWeight = FontWeight.Bold) },
     text = {
-      Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+      Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        val remaining = state.sleepTimerRemainingSec
+        val statusText = when {
+          state.sleepTimerEndOfTrack && remaining != null ->
+            "Fades out and pauses at the end of this track (" + formatSleepRemaining(remaining) + " left)."
+          state.sleepTimerEndOfTrack -> "Fades out and pauses at the end of this track."
+          remaining != null -> "Fading out and pausing in " + formatSleepRemaining(remaining) + "."
+          else -> "Fade out gently, then pause offline playback after:"
+        }
         Text(
-          text = "Pause offline playback automatically after:",
-          color = MornicaTextMuted,
-          fontSize = 12.sp,
+          text = statusText,
+          color = if (active) MornicaTextLight else MornicaTextMuted,
+          fontSize = 13.sp,
+          style = TextStyle(fontFeatureSettings = "tnum"),
+          modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
         )
-        listOf(5, 15, 30, 45, 60).forEach { mins ->
-          val active = state.sleepTimerMinutes == mins
-          OutlinedButton(
-            onClick = { viewModel.setSleepTimer(mins) },
-            border = BorderStroke(1.dp, if (active) MornicaAmberStart else MornicaSlateBorder),
-            modifier = Modifier.fillMaxWidth(),
-          ) {
-            Text("$mins minutes", color = if (active) MornicaAmberStart else MornicaTextLight, fontWeight = FontWeight.Bold)
+        FlowRow(
+          horizontalArrangement = Arrangement.spacedBy(8.dp),
+          verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+          presets.forEach { mins ->
+            SleepTimerChip(
+              label = if (mins == 1) "1 min (debug)" else "$mins min",
+              selected = state.sleepTimerMinutes == mins,
+              onClick = { viewModel.setSleepTimer(mins) },
+            )
           }
+          SleepTimerChip(
+            label = "End of track",
+            selected = state.sleepTimerEndOfTrack,
+            onClick = { viewModel.setSleepTimerEndOfTrack() },
+          )
         }
       }
     },
     confirmButton = {
-      TextButton(onClick = {
-        viewModel.setSleepTimer(null)
-        viewModel.setSleepTimerDialogOpen(false)
-      }) {
-        Text("Turn Off", color = MornicaDangerRed)
+      if (active) {
+        TextButton(
+          onClick = {
+            viewModel.setSleepTimer(null)
+            viewModel.setSleepTimerDialogOpen(false)
+          },
+          modifier = Modifier.heightIn(min = 48.dp),
+        ) {
+          Text("Cancel timer", color = MornicaDangerRed, fontWeight = FontWeight.Bold)
+        }
       }
     },
     dismissButton = {
-      TextButton(onClick = { viewModel.setSleepTimerDialogOpen(false) }) {
+      TextButton(onClick = { viewModel.setSleepTimerDialogOpen(false) }, modifier = Modifier.heightIn(min = 48.dp)) {
         Text("Close", color = MornicaTextMuted)
       }
     },
@@ -2117,158 +2360,30 @@ private fun SleepTimerDialog(
 }
 
 @Composable
-private fun OnboardingDialog(
-  state: MusicoletUiState,
-  onImportAudio: () -> Unit,
-  onPickEqPreset: (String) -> Unit,
-  onFinishFree: () -> Unit,
-  onUpgradePro: () -> Unit,
-) {
-  var step by remember { mutableIntStateOf(1) }
-
-  Dialog(
-    onDismissRequest = {},
-    properties = DialogProperties(usePlatformDefaultWidth = false),
+private fun SleepTimerChip(label: String, selected: Boolean, onClick: () -> Unit) {
+  Surface(
+    onClick = onClick,
+    shape = RoundedCornerShape(12.dp),
+    color = if (selected) MornicaEmerald else MornicaSlateElevated,
+    border = if (selected) null else BorderStroke(1.dp, MornicaSlateBorder),
+    modifier = Modifier.heightIn(min = 48.dp).semantics { this.selected = selected },
   ) {
-    Surface(
-      color = MornicaMidnightBg,
-      modifier = Modifier
-        .fillMaxSize()
-        .statusBarsPadding()
-        .navigationBarsPadding(),
-    ) {
-      Column(
-        modifier = Modifier
-          .fillMaxSize()
-          .padding(20.dp),
-        verticalArrangement = Arrangement.SpaceBetween,
-      ) {
-        Row(
-          modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.SpaceBetween,
-          verticalAlignment = Alignment.CenterVertically,
-        ) {
-          Text("Welcome to Moronto Music", color = MornicaEmerald, fontWeight = FontWeight.ExtraBold, fontSize = 16.sp)
-          Text("Step $step / 3", color = MornicaCyan, fontWeight = FontWeight.Bold, fontSize = 12.sp)
-        }
-
-        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-          when (step) {
-            1 -> {
-              Text("1. Import Your Offline Music", color = MornicaTextLight, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
-              Text(
-                "Add MP3, WAV, FLAC, M4A, or OGG files straight from your device, or explore the 6 studio tracks already bundled offline.",
-                color = MornicaTextMuted,
-                fontSize = 13.sp,
-              )
-              Button(
-                onClick = onImportAudio,
-                colors = ButtonDefaults.buttonColors(containerColor = MornicaEmerald, contentColor = Color(0xFF04130E)),
-                shape = RoundedCornerShape(12.dp),
-                modifier = Modifier.fillMaxWidth(),
-              ) {
-                Icon(Icons.Rounded.CreateNewFolder, contentDescription = null)
-                Spacer(modifier = Modifier.width(8.dp))
-                Text("Select Local Audio Files (${state.tracks.size} in library)", fontWeight = FontWeight.Bold)
-              }
-            }
-            2 -> {
-              Text("2. Pick Your Favourite 10-Band EQ Preset", color = MornicaTextLight, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
-              Text(
-                "Preview any acoustic curve during setup — tuned for Nigerian clubs, choirs, brass, and studio monitors.",
-                color = MornicaTextMuted,
-                fontSize = 13.sp,
-              )
-              Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                EQ_PRESETS.forEach { preset ->
-                  val selected = state.equalizer.presetId == preset.id
-                  Surface(
-                    onClick = { onPickEqPreset(preset.id) },
-                    shape = RoundedCornerShape(12.dp),
-                    color = if (selected) MornicaSlateElevated else MornicaSlateCard,
-                    border = BorderStroke(1.dp, if (selected) MornicaEmerald else MornicaSlateBorder),
-                    modifier = Modifier.fillMaxWidth(),
-                  ) {
-                    Row(
-                      modifier = Modifier.padding(14.dp),
-                      horizontalArrangement = Arrangement.SpaceBetween,
-                      verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                      Text(preset.name, color = MornicaTextLight, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                      Text(
-                        if (selected) "Selected" else "Select",
-                        color = if (selected) MornicaEmerald else MornicaTextMuted,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold,
-                      )
-                    }
-                  }
-                }
-              }
-            }
-            else -> {
-              Text("3. Full Access Free Today · Pro Coming Soon", color = MornicaTextLight, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
-              Text(
-                "All 10-band EQ presets, 0–12s dual-deck crossfade, Sleep Timer, and all 4 studio themes are 100% free right now. Pro launches when Global Catalog Streaming arrives!",
-                color = MornicaTextMuted,
-                fontSize = 13.sp,
-              )
-              PRO_COMING_SOON_HIGHLIGHTS.forEach { bullet ->
-                Surface(
-                  shape = RoundedCornerShape(14.dp),
-                  color = MornicaSlateCard,
-                  border = BorderStroke(1.dp, MornicaEmerald),
-                  modifier = Modifier.fillMaxWidth(),
-                ) {
-                  Text(
-                    text = "• $bullet",
-                    color = MornicaTextLight,
-                    fontSize = 12.sp,
-                    modifier = Modifier.padding(14.dp),
-                  )
-                }
-              }
-            }
-          }
-        }
-
-        Row(
-          modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-          if (step > 1) {
-            OutlinedButton(onClick = { step-- }) {
-              Text("Back", color = MornicaTextLight)
-            }
-          } else {
-            TextButton(onClick = onFinishFree) {
-              Text("Skip Setup", color = MornicaTextMuted)
-            }
-          }
-          if (step < 3) {
-            Button(
-              onClick = { step++ },
-              colors = ButtonDefaults.buttonColors(containerColor = MornicaEmerald, contentColor = Color(0xFF04130E)),
-            ) {
-              Text("Continue", fontWeight = FontWeight.Bold)
-            }
-          } else {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-              OutlinedButton(onClick = onUpgradePro) {
-                Text("Pro Roadmap", color = MornicaAmberStart)
-              }
-              Button(
-                onClick = onFinishFree,
-                colors = ButtonDefaults.buttonColors(containerColor = MornicaEmerald, contentColor = Color(0xFF04130E)),
-              ) {
-                Text("Enter Studio", fontWeight = FontWeight.Bold)
-              }
-            }
-          }
-        }
-      }
+    Box(modifier = Modifier.heightIn(min = 48.dp).padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
+      Text(
+        label,
+        color = if (selected) Color(0xFF04130E) else MornicaTextLight,
+        fontSize = 13.sp,
+        fontWeight = FontWeight.Bold,
+      )
     }
   }
+}
+
+private fun formatSleepRemaining(totalSec: Int): String {
+  val h = totalSec / 3600
+  val m = (totalSec % 3600) / 60
+  val s = totalSec % 60
+  return if (h > 0) "%d:%02d:%02d".format(h, m, s) else "%d:%02d".format(m, s)
 }
 
 @Composable
@@ -2621,6 +2736,28 @@ private fun UpgradeScreen(
           PRO_COMING_SOON_HIGHLIGHTS.forEach { bullet ->
             Text("• $bullet", color = MornicaTextMuted, fontSize = 12.sp)
           }
+          // Restore is not available until real Play Billing ships: shown disabled, never tappable.
+          Surface(
+            shape = RoundedCornerShape(12.dp),
+            color = MornicaSlateCard,
+            border = BorderStroke(1.dp, MornicaSlateBorder),
+            modifier = Modifier
+              .fillMaxWidth()
+              .heightIn(min = 48.dp)
+              .clearAndSetSemantics {
+                contentDescription = "Restore Pro purchase, coming soon"
+                disabled()
+              },
+          ) {
+            Row(
+              modifier = Modifier.heightIn(min = 48.dp).padding(horizontal = 14.dp),
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+              Text("Restore Pro purchase", color = MornicaTextMuted, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+              Text("Coming soon", color = MornicaTextMuted, fontSize = 12.sp)
+            }
+          }
         }
       }
     }
@@ -2818,7 +2955,7 @@ private fun StorageScreen(
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
           Text("Data-Saver & Storage Manager", color = MornicaEmerald, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
           Text(
-            "Tracks: ${stats.totalTracks} total (${stats.bundledTracks} bundled, ${stats.deviceTracks} imported) · Est. $totalMb",
+            "Tracks: ${stats.deviceTracks} imported · Est. $totalMb",
             color = MornicaTextMuted,
             fontSize = 12.sp,
           )
@@ -2989,6 +3126,57 @@ private fun PrivacyScreen(
             shape = RoundedCornerShape(10.dp),
           ) {
             Text("Open Pidgin Guide & Support", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+          }
+        }
+      }
+    }
+    item { BundledPrivacyPolicyCard() }
+  }
+}
+
+/** The full privacy policy, bundled in assets so it reads offline (no URL needed). */
+@Composable
+private fun BundledPrivacyPolicyCard() {
+  val context = LocalContext.current
+  var expanded by rememberSaveable { mutableStateOf(false) }
+  val policy = remember {
+    runCatching { context.assets.open("privacy_policy.md").bufferedReader().use { it.readText() } }
+      .getOrElse { "Privacy policy unavailable." }
+  }
+  Surface(
+    shape = RoundedCornerShape(24.dp),
+    color = MornicaSlateCard,
+    border = BorderStroke(1.dp, MornicaSlateBorder),
+    modifier = Modifier.fillMaxWidth(),
+  ) {
+    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+      Surface(
+        onClick = { expanded = !expanded },
+        shape = RoundedCornerShape(12.dp),
+        color = MornicaSlateElevated,
+        border = BorderStroke(1.dp, MornicaSlateBorder),
+        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).semantics {
+          stateDescription = if (expanded) "Expanded" else "Collapsed"
+        },
+      ) {
+        Row(
+          modifier = Modifier.heightIn(min = 48.dp).padding(horizontal = 14.dp),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+          Text("Privacy policy", color = MornicaTextLight, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+          Text(if (expanded) "Hide" else "Read", color = MornicaEmerald, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+        }
+      }
+      if (expanded) {
+        policy.lines().forEach { line ->
+          when {
+            line.startsWith("# ") ->
+              Text(line.removePrefix("# "), color = MornicaEmerald, fontWeight = FontWeight.ExtraBold, fontSize = 16.sp)
+            line.startsWith("## ") ->
+              Text(line.removePrefix("## "), color = MornicaTextLight, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+            line.isBlank() -> Unit
+            else -> Text(line, color = MornicaTextMuted, fontSize = 13.sp)
           }
         }
       }
