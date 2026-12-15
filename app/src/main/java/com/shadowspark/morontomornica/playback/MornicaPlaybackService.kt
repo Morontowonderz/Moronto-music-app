@@ -26,8 +26,8 @@ class MornicaPlaybackService : MediaSessionService() {
           ): MediaSession.ConnectionResult {
             if (
               !PlaybackPolicies.shouldAcceptController(
-                callerPackage = controller.packageName,
-                ownPackage = packageName,
+                controllerUid = controller.uid,
+                ownUid = android.os.Process.myUid(),
                 isTrusted = controller.isTrusted,
               )
             ) {

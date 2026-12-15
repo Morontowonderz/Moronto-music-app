@@ -1,31 +1,28 @@
 package com.shadowspark.morontomornica
 
-import androidx.media3.session.MediaSession
 import com.shadowspark.morontomornica.playback.PlaybackPolicies
-import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ControllerAccessTest {
-  private val own = "com.shadowspark.morontomornica"
+  private val ownUid = 10_499
 
   @Test
-  fun acceptsOwnTrustedSystemUiAndLegacyPlatformControllers() {
-    assertTrue(PlaybackPolicies.shouldAcceptController(own, own, isTrusted = false))
-    assertTrue(PlaybackPolicies.shouldAcceptController("com.android.bluetooth", own, isTrusted = true))
-    assertTrue(PlaybackPolicies.shouldAcceptController("com.android.systemui", own, isTrusted = false))
-    assertTrue(PlaybackPolicies.shouldAcceptController(PlaybackPolicies.LEGACY_CONTROLLER_PACKAGE, own, isTrusted = false))
+  fun acceptsTrustedControllers() {
+    assertTrue(PlaybackPolicies.shouldAcceptController(controllerUid = 1_000, ownUid = ownUid, isTrusted = true))
   }
 
   @Test
-  fun rejectsUntrustedThirdPartyApps() {
-    assertFalse(PlaybackPolicies.shouldAcceptController("com.example.snoop", own, isTrusted = false))
-    assertFalse(PlaybackPolicies.shouldAcceptController("", own, isTrusted = false))
+  fun acceptsOurOwnProcessUid() {
+    assertTrue(PlaybackPolicies.shouldAcceptController(controllerUid = ownUid, ownUid = ownUid, isTrusted = false))
   }
 
   @Test
-  fun legacyPlaceholderMatchesMedia3() {
-    assertEquals(MediaSession.ControllerInfo.LEGACY_CONTROLLER_PACKAGE_NAME, PlaybackPolicies.LEGACY_CONTROLLER_PACKAGE)
+  fun rejectsUntrustedOtherUids_whatever_theyClaimToBeCalled() {
+    // The decision takes no package name at all, so a caller claiming "com.android.systemui", our
+    // package or the legacy placeholder gets no extra access: only uid and isTrusted count.
+    assertFalse(PlaybackPolicies.shouldAcceptController(controllerUid = 10_777, ownUid = ownUid, isTrusted = false))
+    assertFalse(PlaybackPolicies.shouldAcceptController(controllerUid = 0, ownUid = ownUid, isTrusted = false))
   }
 }
