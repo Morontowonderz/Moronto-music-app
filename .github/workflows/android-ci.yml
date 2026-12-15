@@ -39,9 +39,13 @@ jobs:
         run: |
           manifest=app/build/intermediates/merged_manifests/release/processReleaseManifest/AndroidManifest.xml
           test -f "$manifest" || { echo "merged release manifest not found at $manifest"; exit 1; }
-          echo "Permissions in the merged release manifest:"
-          grep -o 'android.permission[A-Z_.]*' "$manifest" | sort -u
-          if grep -q 'android.permission.INTERNET' "$manifest"; then
+          # Only <uses-permission> / <uses-permission-sdk-23> elements are requests; attribute values such
+          # as a receiver's android:permission guard are not. Newlines are flattened so a multi-line
+          # element still matches.
+          perms=$(tr '\n' ' ' < "$manifest" | grep -o '<uses-permission[^>]*>' | grep -o 'android:name="[^"]*"' | sed 's/^android:name="//; s/"$//' | sort -u)
+          echo "Requested permissions in the merged release manifest:"
+          echo "$perms"
+          if printf '%s\n' "$perms" | grep -qx 'android.permission.INTERNET'; then
             echo "::error::android.permission.INTERNET is in the merged release manifest (the app is local-only)"
             exit 1
           fi
