@@ -42,7 +42,8 @@ screenshots/
 keystore.properties
 *.p12
 
+# Generated Pages output
+site-build/
+
 # Kotlin compiler session data
 .kotlin/
-# Repo-root signing properties (explicit; also covered by keystore.properties above)
-/keystore.properties

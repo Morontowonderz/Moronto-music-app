@@ -1,0 +1,43 @@
+name: Pages
+
+# Publishes only site/ (static landing page and privacy policy), never the whole docs/ folder.
+# One-time setup (repo owner), before the first run:
+#   gh api -X POST repos/Morontowonderz/Moronto-music-app/pages -f build_type=workflow
+# Public URL: https://morontowonderz.github.io/Moronto-music-app/
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'site/**'
+      - 'scripts/build-site.py'
+      - 'app/src/main/assets/privacy_policy.md'
+      - 'docs/PRIVACY_POLICY.md'
+      - '.github/workflows/pages.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build site
+        run: python3 scripts/build-site.py
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site-build
+      - id: deployment
+        uses: actions/deploy-pages@v4
