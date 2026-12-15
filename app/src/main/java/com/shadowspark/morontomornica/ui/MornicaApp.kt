@@ -119,6 +119,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -136,6 +137,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.shadowspark.morontomornica.R
 import com.shadowspark.morontomornica.domain.MusicoletEngine
 import com.shadowspark.morontomornica.domain.MusicoletUiState
 import com.shadowspark.morontomornica.domain.MusicoletViewModel
@@ -1375,7 +1377,8 @@ private fun QueuesScreen(
         ) {
           Row(
             modifier = Modifier
-              .clickable { viewModel.playTrackInActiveQueue(track.id, 0L) }
+              .clickable(role = Role.Button) { viewModel.playTrackInActiveQueue(track.id, 0L) }
+              .heightIn(min = 48.dp)
               .padding(horizontal = 12.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
           ) {
@@ -1760,7 +1763,8 @@ private fun NowPlayingFullDialog(
                 .weight(1f)
                 .clip(RoundedCornerShape(8.dp))
                 .background(if (selected) MornicaSlateCard else Color.Transparent)
-                .clickable { viewModel.setNowPlayingTab(idx) }
+                .clickable(role = Role.Tab) { viewModel.setNowPlayingTab(idx) }
+                .semantics { this.selected = selected }
                 .heightIn(min = 48.dp)
                 .padding(vertical = 8.dp),
               contentAlignment = Alignment.Center,
@@ -1835,7 +1839,7 @@ private fun NowPlayingFullDialog(
                     fontSize = 14.sp,
                     modifier = Modifier
                       .fillMaxWidth()
-                      .clickable(enabled = line.timeMs != null) {
+                      .clickable(enabled = line.timeMs != null, role = Role.Button) {
                         line.timeMs?.let { viewModel.seekTo(it) }
                       },
                   )
@@ -1859,7 +1863,8 @@ private fun NowPlayingFullDialog(
                   Row(
                     modifier = Modifier
                       .fillMaxWidth()
-                      .clickable { viewModel.playTrackInActiveQueue(qTrack.id, 0L) }
+                      .clickable(role = Role.Button) { viewModel.playTrackInActiveQueue(qTrack.id, 0L) }
+                      .heightIn(min = 48.dp)
                       .padding(vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                   ) {
@@ -1921,10 +1926,20 @@ private fun NowPlayingFullDialog(
         }
 
         Column {
+          val seekLabel = stringResource(R.string.a11y_seek_position)
+          val seekState = stringResource(
+            R.string.a11y_seek_value,
+            MusicoletEngine.formatDurationMs(state.positionMs),
+            MusicoletEngine.formatDurationMs(maxDur),
+          )
           Slider(
             value = state.positionMs.toFloat().coerceIn(0f, maxDur.toFloat()),
             onValueChange = { viewModel.seekTo(it.toLong()) },
             valueRange = 0f..maxDur.toFloat(),
+            modifier = Modifier.semantics {
+              contentDescription = seekLabel
+              stateDescription = seekState
+            },
             colors = SliderDefaults.colors(
               thumbColor = MornicaAmberStart,
               activeTrackColor = MornicaEmerald,
@@ -2028,7 +2043,9 @@ private fun EqualizerDialog(
                 .weight(1f)
                 .clip(RoundedCornerShape(8.dp))
                 .background(if (selected) MornicaSlateElevated else Color.Transparent)
-                .clickable { viewModel.setAudioDialogTab(idx) }
+                .clickable(role = Role.Tab) { viewModel.setAudioDialogTab(idx) }
+                .semantics { this.selected = selected }
+                .heightIn(min = 48.dp)
                 .padding(vertical = 7.dp),
               contentAlignment = Alignment.Center,
             ) {
@@ -2062,8 +2079,10 @@ private fun EqualizerDialog(
               fontSize = 12.sp,
               fontWeight = FontWeight.SemiBold,
             )
+            val sw_eq = stringResource(R.string.a11y_switch_eq)
             Switch(
               checked = eq.enabled,
+              modifier = Modifier.semantics { contentDescription = sw_eq },
               onCheckedChange = { viewModel.updateEqualizer(eq.copy(enabled = it)) },
               colors = SwitchDefaults.colors(checkedThumbColor = MornicaMidnightBg, checkedTrackColor = MornicaEmerald),
             )
@@ -2101,6 +2120,8 @@ private fun EqualizerDialog(
 
           EQ_BAND_LABELS.forEachIndexed { idx, label ->
             val value = eq.bandsDb.getOrElse(idx) { 0 }
+            val bandLabel = stringResource(R.string.a11y_eq_band, label)
+            val bandState = stringResource(R.string.a11y_db_value, value)
             Row(verticalAlignment = Alignment.CenterVertically) {
               Text(label, color = MornicaCyan, fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.width(48.dp))
               Slider(
@@ -2111,13 +2132,18 @@ private fun EqualizerDialog(
                   viewModel.updateEqualizer(eq.copy(enabled = true, presetId = "custom", bandsDb = next))
                 },
                 valueRange = -12f..12f,
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.weight(1f).semantics {
+                  contentDescription = bandLabel
+                  stateDescription = bandState
+                },
                 colors = SliderDefaults.colors(thumbColor = MornicaAmberStart, activeTrackColor = MornicaEmerald),
               )
               Text("${if (value > 0) "+" else ""}$value dB", color = MornicaTextLight, fontSize = 11.sp, modifier = Modifier.width(44.dp))
             }
           }
 
+          val preampLabel = stringResource(R.string.a11y_eq_preamp)
+          val preampState = stringResource(R.string.a11y_db_value, eq.preampDb)
           Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Preamp", color = MornicaEmerald, fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.width(48.dp))
             Slider(
@@ -2126,12 +2152,17 @@ private fun EqualizerDialog(
                 viewModel.updateEqualizer(eq.copy(enabled = true, preampDb = v.toInt()))
               },
               valueRange = -12f..12f,
-              modifier = Modifier.weight(1f),
+              modifier = Modifier.weight(1f).semantics {
+                contentDescription = preampLabel
+                stateDescription = preampState
+              },
               colors = SliderDefaults.colors(thumbColor = MornicaEmerald, activeTrackColor = MornicaEmerald),
             )
             Text("${if (eq.preampDb > 0) "+" else ""}${eq.preampDb} dB", color = MornicaTextLight, fontSize = 11.sp, modifier = Modifier.width(44.dp))
           }
 
+          val bassLabel = stringResource(R.string.a11y_eq_bass)
+          val bassState = stringResource(R.string.a11y_percent_value, eq.bassBoostPercent)
           Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Bass", color = MornicaAmberStart, fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.width(48.dp))
             Slider(
@@ -2140,12 +2171,17 @@ private fun EqualizerDialog(
                 viewModel.updateEqualizer(eq.copy(enabled = true, presetId = "custom", bassBoostPercent = v.toInt()))
               },
               valueRange = 0f..100f,
-              modifier = Modifier.weight(1f),
+              modifier = Modifier.weight(1f).semantics {
+                contentDescription = bassLabel
+                stateDescription = bassState
+              },
               colors = SliderDefaults.colors(thumbColor = MornicaAmberStart, activeTrackColor = MornicaAmberStart),
             )
             Text("${eq.bassBoostPercent}%", color = MornicaTextLight, fontSize = 11.sp, modifier = Modifier.width(44.dp))
           }
 
+          val spaceLabel = stringResource(R.string.a11y_eq_space)
+          val spaceState = stringResource(R.string.a11y_percent_value, eq.virtualizerPercent)
           Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Space", color = MornicaCyan, fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.width(48.dp))
             Slider(
@@ -2154,7 +2190,10 @@ private fun EqualizerDialog(
                 viewModel.updateEqualizer(eq.copy(enabled = true, virtualizerPercent = v.toInt()))
               },
               valueRange = 0f..100f,
-              modifier = Modifier.weight(1f),
+              modifier = Modifier.weight(1f).semantics {
+                contentDescription = spaceLabel
+                stateDescription = spaceState
+              },
               colors = SliderDefaults.colors(thumbColor = MornicaCyan, activeTrackColor = MornicaCyan),
             )
             Text("${eq.virtualizerPercent}%", color = MornicaTextLight, fontSize = 11.sp, modifier = Modifier.width(44.dp))
@@ -2176,8 +2215,10 @@ private fun EqualizerDialog(
                 Text("Smooth Crossfade", color = MornicaTextLight, fontWeight = FontWeight.Bold, fontSize = 13.sp)
                 Text("Overlap outgoing and incoming tracks seamlessly.", color = MornicaTextMuted, fontSize = 11.sp)
               }
+              val sw_crossfade = stringResource(R.string.a11y_switch_crossfade)
               Switch(
                 checked = cf.enabled,
+                modifier = Modifier.semantics { contentDescription = sw_crossfade },
                 onCheckedChange = { viewModel.updateCrossfade(cf.copy(enabled = it)) },
                 colors = SwitchDefaults.colors(checkedThumbColor = MornicaMidnightBg, checkedTrackColor = MornicaCyan),
               )
@@ -2199,6 +2240,8 @@ private fun EqualizerDialog(
                 Text("Crossfade Duration (0–12s)", color = MornicaTextLight, fontWeight = FontWeight.Bold, fontSize = 13.sp)
                 Text("${cf.durationSec}s", color = MornicaCyan, fontWeight = FontWeight.ExtraBold, fontSize = 13.sp)
               }
+              val cfLabel = stringResource(R.string.a11y_crossfade_duration)
+              val cfState = stringResource(R.string.a11y_seconds_value, cf.durationSec)
               Slider(
                 value = cf.durationSec.toFloat(),
                 onValueChange = { v ->
@@ -2209,7 +2252,10 @@ private fun EqualizerDialog(
                 },
                 valueRange = 0f..12f,
                 steps = 11,
-                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).semantics {
+                  contentDescription = cfLabel
+                  stateDescription = cfState
+                },
                 colors = SliderDefaults.colors(thumbColor = MornicaCyan, activeTrackColor = MornicaCyan),
               )
               Row(
@@ -2254,8 +2300,10 @@ private fun EqualizerDialog(
                 Text("Crossfade on Manual Skip", color = MornicaTextLight, fontWeight = FontWeight.Bold, fontSize = 13.sp)
                 Text("Apply fade transition when tapping Next or Previous.", color = MornicaTextMuted, fontSize = 11.sp)
               }
+              val sw_manual_skip = stringResource(R.string.a11y_switch_manual_skip)
               Switch(
                 checked = cf.fadeOnManualSkip,
+                modifier = Modifier.semantics { contentDescription = sw_manual_skip },
                 onCheckedChange = { viewModel.updateCrossfade(cf.copy(fadeOnManualSkip = it)) },
                 colors = SwitchDefaults.colors(checkedThumbColor = MornicaMidnightBg, checkedTrackColor = MornicaEmerald),
               )
@@ -2277,8 +2325,10 @@ private fun EqualizerDialog(
                 Text("Gapless Playback", color = MornicaTextLight, fontWeight = FontWeight.Bold, fontSize = 13.sp)
                 Text("Zero silence between consecutive tracks when Crossfade is 0s.", color = MornicaTextMuted, fontSize = 11.sp)
               }
+              val sw_gapless = stringResource(R.string.a11y_switch_gapless)
               Switch(
                 checked = cf.gaplessEnabled,
+                modifier = Modifier.semantics { contentDescription = sw_gapless },
                 onCheckedChange = { viewModel.updateCrossfade(cf.copy(gaplessEnabled = it)) },
                 colors = SwitchDefaults.colors(checkedThumbColor = MornicaMidnightBg, checkedTrackColor = MornicaEmerald),
               )
@@ -2978,8 +3028,10 @@ private fun StorageScreen(
               Text("Strict Data-Saver Mode", color = MornicaTextLight, fontWeight = FontWeight.Bold, fontSize = 13.sp)
               Text("Stay 100% local — block background artwork or preview fetches.", color = MornicaTextMuted, fontSize = 11.sp)
             }
+            val sw_data_saver = stringResource(R.string.a11y_switch_data_saver)
             Switch(
               checked = state.dataSaverEnabled,
+              modifier = Modifier.semantics { contentDescription = sw_data_saver },
               onCheckedChange = { viewModel.toggleDataSaver() },
               colors = SwitchDefaults.colors(checkedThumbColor = MornicaMidnightBg, checkedTrackColor = MornicaEmerald),
             )

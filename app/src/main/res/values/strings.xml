@@ -1,3 +1,18 @@
 <resources>
     <string name="app_name">Moronto Music</string>
+    <string name="a11y_seek_position">Seek position</string>
+    <string name="a11y_seek_value">%1$s of %2$s</string>
+    <string name="a11y_eq_band">%1$s equalizer band</string>
+    <string name="a11y_db_value">Decibels: %1$d</string>
+    <string name="a11y_percent_value">Percent: %1$d</string>
+    <string name="a11y_eq_preamp">Equalizer preamp</string>
+    <string name="a11y_eq_bass">Bass boost</string>
+    <string name="a11y_eq_space">Spatial widening</string>
+    <string name="a11y_crossfade_duration">Crossfade duration</string>
+    <string name="a11y_seconds_value">Seconds: %1$d</string>
+    <string name="a11y_switch_eq">Equalizer on</string>
+    <string name="a11y_switch_crossfade">Smooth crossfade</string>
+    <string name="a11y_switch_manual_skip">Crossfade on manual skip</string>
+    <string name="a11y_switch_gapless">Gapless playback</string>
+    <string name="a11y_switch_data_saver">Strict data-saver mode</string>
 </resources>
