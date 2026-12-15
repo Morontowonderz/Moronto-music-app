@@ -1,24 +1,66 @@
-# Moronto Mornica
+# Moronto Music (Mornica)
 
-**Music for Real People · African Music at the Center**
+[![Android CI](https://github.com/Morontowonderz/Moronto-music-app/actions/workflows/android-ci.yml/badge.svg?branch=main)](https://github.com/Morontowonderz/Moronto-music-app/actions/workflows/android-ci.yml)
 
-Moronto Mornica is a 100% offline-first, Musicolet-style audio player built with React, TypeScript, Tailwind CSS, Web Audio API, and Express.
+**Mornica** is an offline-first, local music player for Android. It plays audio files you choose on your own phone. It has no account, no sign-in and no ads, and the release build does not request the `INTERNET` permission.
 
-## Features
+> **Status: internal testing.** There is no store release yet. Builds are for the project team and named testers.
 
-- **Multiple Resumable Queues (up to 20)**: Create, rename/delete, reorder, and switch between independent queues while preserving each queue's exact track and playback position across sessions.
-- **6-Tab Offline Library**: Browse by `Queues`, `Tracks`, `Folders`, `Albums`, `Artists`, and `Playlists` with live search, multi-field sorting (`Title`, `Artist`, `Album`, `Duration`, `Year`), favorites, and custom playlists.
-- **On-Device Audio Import**: Import `MP3`, `WAV`, `FLAC`, `M4A`, `OGG`, and `AAC` files directly into browser IndexedDB storage for persistent offline playback alongside bundled Nigerian synth demos.
-- **5-Band Web Audio Equalizer & Bass Boost**: Real-time `BiquadFilterNode` EQ (`60Hz`, `230Hz`, `910Hz`, `3.6kHz`, `14kHz`), Bass Boost, and 6 presets (`Flat`, `Afrobeats Punch`, `Amapiano Log-Drum`, `Deep Bass`, `Vocal Clarity`, `Late Night`).
-- **Tag Editor+ & Synced Lyrics**: Edit track metadata (`Title`, `Artist`, `Album`, `Folder`, `Year`) and `[mm:ss.xx]` LRC or plain lyrics with click-to-seek live lyric highlighting.
-- **Transport, Speed & Sleep Timer**: Persistent mini-player and full Now Playing modal with `0.75x–1.5x` playback speed, shuffle, repeat (`OFF`, `ALL`, `ONE`), sleep timer countdown, and Web Media Session controls.
+## What it does
 
-## Development
+- **Guest / local mode.** The app works with no account. Your library is stored on the device.
+- **Import with the system file picker (SAF).** You choose files with Android's picker; the app keeps a read permission for each file and never copies or uploads your audio. If Android later drops a permission, the track stays in your library marked *Needs re-import*.
+- **Background playback.** Media3 `MediaSessionService` with a foreground media notification, media-session transport controls, and audio-focus handling.
+- **Equal-power crossfade.** Two-deck playback with a 0–12 s crossfade, optional fade on manual skip, and a gapless option.
+- **10-band equalizer and presets.** Afrobeats Bass, Afrobeats Punch, Amapiano Log Drum, Gospel, Highlife and Flat, with bass boost, spatial widening and preamp.
+- **Sleep timer.** 15, 30, 45 and 60 minutes, or end of track (plus a 1-minute option in debug builds).
+- **Library tools.** Multiple resumable queues, playlists, favourites, search and sorting, tag editing, and synced lyrics.
+- **Languages.** The language selector includes English, Naija Pidgin, Yorùbá, Igbo and Hausa.
+- **Accessibility.** Labelled controls, semantic roles and 48 dp touch targets are being worked through; a full TalkBack review is still pending.
+
+Features that are not built yet are shown as *Coming soon* in the app and are not part of this build (for example Pro and supporter options). No payments are taken in the app.
+
+## Privacy
+
+The app stores your library, queues and settings on your phone only. See the in-app policy: [`app/src/main/assets/privacy_policy.md`](app/src/main/assets/privacy_policy.md).
+
+## Build
+
+Requirements: **JDK 21** and the Android SDK (compile and target SDK 36, min SDK 26). The Gradle wrapper (9.3.1) is included.
 
 ```bash
-npm install
-npm run dev
+export JAVA_HOME=/path/to/jdk-21
+export ANDROID_HOME=/path/to/android-sdk   # or set sdk.dir in local.properties (not committed)
+
+./gradlew assembleDebug testDebugUnitTest lintDebug   # build, unit tests, lint
+./gradlew assembleRelease                              # unsigned release build (R8)
 ```
 
-Runs on `http://0.0.0.0:3000`.
+The debug APK is written to `app/build/outputs/apk/debug/`. Release signing is not configured in this repository, and no keystore or signing secret is committed.
 
+CI (GitHub Actions, [`android-ci.yml`](.github/workflows/android-ci.yml)) runs the build, unit tests and lint, builds an unsigned release, and **fails if the merged release manifest requests `INTERNET`**.
+
+## Project structure
+
+| Path | Contents |
+| --- | --- |
+| `app/src/main/java/com/shadowspark/morontomornica/playback/` | Media3 session service, two-deck player, audio focus, sleep timer, playback policies |
+| `app/src/main/java/com/shadowspark/morontomornica/domain/` | View model, engine logic, SAF grant policy, logging |
+| `app/src/main/java/com/shadowspark/morontomornica/ui/` | Jetpack Compose screens, theme, onboarding |
+| `app/src/main/java/com/shadowspark/morontomornica/model/`, `i18n/` | Data models and UI strings |
+| `app/src/test/` | JVM unit tests |
+| `.github/` | CI workflow, issue and pull-request templates, code owners |
+| `docs/` | Project notes and planning documents (historical; the code is the source of truth) |
+| `src/`, `server.ts`, `index.html` | Web prototype (see below) |
+
+## Web prototype
+
+The repository also contains an earlier React / TypeScript / Vite prototype of the player (`src/`, `server.ts`). It is kept for reference and is **not** the Android app and not part of the Android build. To run it: `npm install && npm run dev`.
+
+## Contributing and security
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md). Do not open public issues for security problems.
+
+## License
+
+See [LICENSE](LICENSE).
