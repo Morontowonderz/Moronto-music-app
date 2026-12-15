@@ -17,7 +17,7 @@ Length: 75 characters.
 ## Full description (max 4000 characters)
 
 ```
-Moronto Music (Mornica) is an offline music player for Android. It plays the audio files you choose on your own phone, with no account to create and no internet connection needed.
+Moronto Music is an offline music player for Android. It plays the audio files you choose on your own phone, with no account to create and no internet connection needed.
 
 WHAT YOU CAN DO
 • Add music with Android's file picker. You pick the files; the app keeps permission to read each one and never copies or uploads your audio.

@@ -1,7 +1,7 @@
-# Moronto Music (Mornica) — Privacy Policy
+# Moronto Music — Privacy Policy
 
 Last updated: 15 December 2026
-App: Moronto Music / Mornica for Android (package com.shadowspark.morontomornica)
+App: Moronto Music for Android (package com.shadowspark.morontomornica)
 Developer: ShadowSpark Technologies
 Contact: support@morontomusic.app
 
