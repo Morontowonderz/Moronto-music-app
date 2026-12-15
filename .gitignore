@@ -37,3 +37,7 @@ coverage/
 gradle/gradle-daemon-jvm.properties
 screenshots/
 *.local
+
+# Signing material
+keystore.properties
+*.p12

@@ -1,28 +1,19 @@
-<!-- Verification Ledger must be completed for every PR. A build passing proves buildability only;
-a test passing proves only the behavior that test observes. Mark plans/stale explicitly. -->
-# Description
-<!-- What does this change do, and why? Link the Sprint Contract / spec. -->
+## What and why
 
-# Verification Ledger
-```
-[DEVELOPMENT VERIFICATION v1]
-Goal: <current user outcome>
-C1 <claim> proof: <observable> check: <command> status: passed|failed|stale|planned|unknown
-```
-Example rows (customize per change):
-- unit-verified | gate denies stream-only SAVE_OFFLINE | :app:testDebugUnitTest | passed
-- device-verified | authorized track reaches live playback | connectedDebugAndroidTest (LicensedCatalogPlaybackInstrumentedTest) | passed
-- build-verified | APK assembles | :app:assembleDebug | passed
-- unverified | audible on real speaker | needs human listen | planned
+<!-- What does this change do, and why? Link any issue. -->
 
-# Open gaps
-- Anything that is not yet proven (e.g. "audio heard by a human", "real licensed catalogue",
-  "airplane-mode download") goes here, explicitly.
+## How it was verified
 
-# Checklist
-- [ ] Worked only on assigned files/branch; no unrelated changes or test deletions
-- [ ] No push, merge, deploy, signing change, or Play Console mutation
-- [ ] Gate default-deny + host allowlist not weakened; no YouTube into the player
-- [ ] `isLocalPlaying` not set optimistically
-- [ ] Demo fixtures clearly labeled DEMO; no fabricated `rightsConfirmed`
-- [ ] Unit AND device claims are backed by actual command output (paste minimal evidence)
+<!-- Paste the commands you ran and their results. Say plainly what was NOT verified (for example "not tested on a device"). -->
+
+- [ ] `./gradlew assembleDebug testDebugUnitTest lintDebug` passes
+- [ ] `./gradlew assembleRelease` passes (if build files, manifest or ProGuard changed)
+
+## Checklist
+
+- [ ] Focused change; no unrelated edits or deleted tests
+- [ ] Local audio only: no streaming, downloader, scraper or other unauthorized audio source
+- [ ] No `INTERNET` permission, analytics or ads added; guest / local mode still works
+- [ ] New interactive UI has a spoken label and a 48 dp touch target
+- [ ] No secrets, keystores or personal data committed
+- [ ] Docs or the privacy policy updated if behaviour or stored data changed
