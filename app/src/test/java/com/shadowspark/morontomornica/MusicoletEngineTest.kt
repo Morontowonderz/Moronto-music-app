@@ -188,21 +188,7 @@ class MusicoletEngineTest {
   }
 
   @Test
-  fun validateSponsorPledge_andBlogAndLiveEmail_workCleanly() {
-    val (badPledge, badErr) = MusicoletEngine.validateSponsorPledge("A", "bad", "patron", "monthly")
-    assertNull(badPledge)
-    assertNotNull(badErr)
-
-    val (goodPledge, goodErr) = MusicoletEngine.validateSponsorPledge(
-      "Lagos Collective",
-      "hello@lagos.ng",
-      "patron",
-      "one-time",
-      "Supporting offline music",
-    )
-    assertNull(goodErr)
-    assertEquals(45, goodPledge?.amountUsd)
-
+  fun validateNotifyEmails_workCleanly() {
     val (normEmail, emailErr) = MusicoletEngine.validateBlogNotifyEmail("  User@Moronto.App ")
     assertNull(emailErr)
     assertEquals("user@moronto.app", normEmail)

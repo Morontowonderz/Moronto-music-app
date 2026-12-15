@@ -13,7 +13,7 @@ enum class LibraryViewTab(val label: String) {
   UPGRADE("Pro · Coming Soon"),
   STORAGE("Storage"),
   GUIDE("User Guide"),
-  SPONSOR("Sponsor"),
+  SPONSOR("Supporters · Coming Soon"),
   BLOG("Blog · Pidgin Guide"),
   ABOUT("About"),
   PRIVACY("Privacy"),
@@ -36,18 +36,6 @@ enum class RepeatMode {
 enum class TrackSourceType {
   BUNDLED,
   DEVICE,
-}
-
-enum class AdConsentStatus(val key: String) {
-  UNSET("unset"),
-  PERSONALIZED("personalized"),
-  NON_PERSONALIZED("non_personalized"),
-  ;
-
-  companion object {
-    fun fromKey(raw: String?): AdConsentStatus =
-      entries.find { it.key == raw } ?: UNSET
-  }
 }
 
 data class MorontoThemeOption(
@@ -107,6 +95,10 @@ data class OfflineTrack(
   val lyricsText: String = "",
   // Device imports only: display name + size + duration, used to skip the same file picked via a different URI.
   val contentKey: String? = null,
+  // Device imports whose persisted read grant is gone (revoked, or dropped by Android's grant cap).
+  // Kept in the library so playlists, favourites and tags survive; playback is blocked until re-imported.
+  // Not persisted: recomputed from the persisted grant list on every launch.
+  val needsReimport: Boolean = false,
 )
 
 data class PlaybackQueue(
@@ -147,24 +139,6 @@ data class CrossfadeSettings(
   val gaplessEnabled: Boolean = true,
 )
 
-data class SponsorTier(
-  val id: String,
-  val name: String,
-  val monthlyUsd: Int,
-  val oneTimeUsd: Int,
-  val summary: String,
-)
-
-data class SponsorPledge(
-  val id: String,
-  val name: String,
-  val email: String,
-  val tierId: String,
-  val billing: String,
-  val amountUsd: Int,
-  val note: String,
-)
-
 data class BlogPreviewArticle(
   val id: String,
   val title: String,
@@ -190,30 +164,6 @@ data class StudioTemplate(
   val eqPresetId: String,
   val crossfadeSec: Int,
   val crossfadeEnabled: Boolean,
-)
-
-val SPONSOR_TIERS = listOf(
-  SponsorTier(
-    id = "supporter",
-    name = "Listener Supporter",
-    monthlyUsd = 5,
-    oneTimeUsd = 15,
-    summary = "Backs ongoing offline playback polish and clean audio tools.",
-  ),
-  SponsorTier(
-    id = "patron",
-    name = "Studio Patron",
-    monthlyUsd = 15,
-    oneTimeUsd = 45,
-    summary = "Funds mastering presets, 10-band EQ curves, and local DSP research.",
-  ),
-  SponsorTier(
-    id = "label",
-    name = "Cultural Partner",
-    monthlyUsd = 50,
-    oneTimeUsd = 150,
-    summary = "Sponsors licensed African artist showcases and upcoming Live sessions.",
-  ),
 )
 
 const val SUPPORT_EMAIL = "support@morontomusic.app"

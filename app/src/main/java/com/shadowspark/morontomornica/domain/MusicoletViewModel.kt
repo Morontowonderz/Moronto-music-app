@@ -17,6 +17,7 @@ import android.media.audiofx.Equalizer
 import android.media.audiofx.LoudnessEnhancer
 import android.media.audiofx.Virtualizer
 import android.net.Uri
+import android.os.Build
 import android.os.SystemClock
 import android.provider.OpenableColumns
 import androidx.lifecycle.AndroidViewModel
@@ -33,7 +34,6 @@ import com.google.common.util.concurrent.ListenableFuture
 import com.shadowspark.morontomornica.billing.ProPlanId
 import com.shadowspark.morontomornica.billing.morontoBillingProvider
 import com.shadowspark.morontomornica.i18n.AppLanguage
-import com.shadowspark.morontomornica.model.AdConsentStatus
 import com.shadowspark.morontomornica.model.CrossfadeSettings
 import com.shadowspark.morontomornica.model.CustomPlaylist
 import com.shadowspark.morontomornica.model.DEFAULT_PLAYLISTS
@@ -48,7 +48,6 @@ import com.shadowspark.morontomornica.model.PlaybackQueue
 import com.shadowspark.morontomornica.model.RepeatMode
 import com.shadowspark.morontomornica.model.STUDIO_TEMPLATES
 import com.shadowspark.morontomornica.model.SortOption
-import com.shadowspark.morontomornica.model.SponsorPledge
 import com.shadowspark.morontomornica.model.TrackSourceType
 import com.shadowspark.morontomornica.playback.MornicaPlaybackDecks
 import com.shadowspark.morontomornica.playback.MediaSkipBridge
@@ -100,7 +99,6 @@ data class MusicoletUiState(
   val sharingTrackId: String? = null,
   val statusMessage: String? = null,
   val showSplash: Boolean = true,
-  val sponsorPledges: List<SponsorPledge> = emptyList(),
   val blogNotifyEmail: String? = null,
   val liveNotifyEmail: String? = null,
   val proNotifyEmail: String? = null,
@@ -108,10 +106,6 @@ data class MusicoletUiState(
   val themeId: String = "emerald-console",
   val isPro: Boolean = false,
   val proPlan: ProPlanId? = null,
-  val eqRewardUnlockExpiresAtMs: Long? = null,
-  val isRewardedAdDialogOpen: Boolean = false,
-  val adConsentStatus: AdConsentStatus = AdConsentStatus.UNSET,
-  val isAdConsentDialogOpen: Boolean = false,
   val dataSaverEnabled: Boolean = false,
   val hasCompletedOnboarding: Boolean = false,
   val sessionCount: Int = 1,
@@ -201,15 +195,11 @@ class MusicoletViewModel(application: Application) : AndroidViewModel(applicatio
     observeSleepTimer()
     loadTagOverrides()
     val storedImports = loadImportedTracks()
-    val persistedReadUris = runCatching {
-      application.contentResolver.persistedUriPermissions
-        .filter { it.isReadPermission }
-        .map { it.uri.toString() }
-        .toSet()
-    }.getOrNull()
+    val persistedReadUris = readPersistedReadUris()
+    // Lost grants (revoked, or dropped by the platform cap) mark tracks instead of deleting them.
+    // A failed read gives null, so nothing is marked (N-2).
     val staleIds = UriGrantPolicy.staleTrackIds(storedImports.map { it.id to it.uri }, persistedReadUris)
-    val importedTracks = storedImports.filterNot { it.id in staleIds }
-    if (staleIds.isNotEmpty()) saveImportedTracks(importedTracks)
+    val importedTracks = UriGrantPolicy.markNeedsReimport(storedImports, staleIds)
     // Older installs may still reference the removed bundled demo tracks (or other missing tracks)
     // in queues, playlists and favourites; drop those references before anything uses them.
     val pruned = MusicoletEngine.pruneMissingTrackRefs(
@@ -225,7 +215,6 @@ class MusicoletViewModel(application: Application) : AndroidViewModel(applicatio
     val savedFavs = pruned.favoriteTrackIds
     val savedEq = loadEqualizer()
     val savedCrossfade = loadCrossfade()
-    val savedPledges = loadSponsorPledges()
     val savedBlogEmail = prefs.getString("blog_notify_email", null)
     val savedLiveEmail = prefs.getString("live_notify_email", null)
     val savedProEmail = prefs.getString("pro_notify_email", null)
@@ -234,9 +223,6 @@ class MusicoletViewModel(application: Application) : AndroidViewModel(applicatio
     val isPro = false
     val savedTheme = prefs.getString("moronto_theme_id", "emerald-console") ?: "emerald-console"
     val themeId = if (MORONTO_THEMES.any { it.id == savedTheme }) savedTheme else "emerald-console"
-    val rewardExpRaw = prefs.getLong("moronto_eq_reward_exp", -1L)
-    val eqRewardExp = if (rewardExpRaw > 0L) rewardExpRaw else null
-    val adConsent = AdConsentStatus.fromKey(prefs.getString("moronto_ad_consent", "unset"))
     val dataSaver = prefs.getBoolean("moronto_data_saver", false)
     val onboardingDone = prefs.getBoolean("moronto_onboarding_done", false)
     val prevSessions = prefs.getInt("moronto_session_count", 0)
@@ -263,7 +249,6 @@ class MusicoletViewModel(application: Application) : AndroidViewModel(applicatio
         equalizer = savedEq,
         crossfade = savedCrossfade,
         showSplash = true,
-        sponsorPledges = savedPledges,
         blogNotifyEmail = savedBlogEmail,
         liveNotifyEmail = savedLiveEmail,
         proNotifyEmail = savedProEmail,
@@ -271,9 +256,6 @@ class MusicoletViewModel(application: Application) : AndroidViewModel(applicatio
         themeId = themeId,
         isPro = isPro,
         proPlan = null,
-        eqRewardUnlockExpiresAtMs = eqRewardExp,
-        adConsentStatus = adConsent,
-        isAdConsentDialogOpen = false,
         dataSaverEnabled = dataSaver,
         hasCompletedOnboarding = onboardingDone,
         sessionCount = sessionCount,
@@ -283,8 +265,8 @@ class MusicoletViewModel(application: Application) : AndroidViewModel(applicatio
     if (staleIds.isNotEmpty()) {
       _uiState.update {
         it.copy(
-          importError = "${staleIds.size} imported file(s) were removed because access to them was revoked. " +
-            "Import them again to play them.",
+          importError = "${staleIds.size} imported file(s) need re-import because access to them was lost. " +
+            "They stay in your library and playlists; add them again from phone storage to play them.",
         )
       }
     }
@@ -567,25 +549,6 @@ class MusicoletViewModel(application: Application) : AndroidViewModel(applicatio
     }
   }
 
-  fun setAdConsent(status: AdConsentStatus) {
-    prefs.edit().putString("moronto_ad_consent", status.key).apply()
-    _uiState.update {
-      it.copy(
-        adConsentStatus = status,
-        isAdConsentDialogOpen = false,
-        statusMessage = if (status == AdConsentStatus.PERSONALIZED) {
-          "Saved ad preference: personalized."
-        } else {
-          "Saved ad preference: non-personalized."
-        },
-      )
-    }
-  }
-
-  fun setAdConsentDialogOpen(open: Boolean) {
-    _uiState.update { it.copy(isAdConsentDialogOpen = open) }
-  }
-
   fun toggleDataSaver() {
     _uiState.update { prev ->
       val next = !prev.dataSaverEnabled
@@ -603,12 +566,7 @@ class MusicoletViewModel(application: Application) : AndroidViewModel(applicatio
 
   fun completeOnboarding() {
     prefs.edit().putBoolean("moronto_onboarding_done", true).apply()
-    _uiState.update { prev ->
-      prev.copy(
-        hasCompletedOnboarding = true,
-        isAdConsentDialogOpen = false,
-      )
-    }
+    _uiState.update { it.copy(hasCompletedOnboarding = true) }
   }
 
   fun replayOnboarding() {
@@ -683,26 +641,6 @@ class MusicoletViewModel(application: Application) : AndroidViewModel(applicatio
     _uiState.update {
       it.copy(statusMessage = "Playing $genre Smart Playlist (${group.tracks.size} tracks).")
     }
-  }
-
-  fun submitSponsorPledge(
-    name: String,
-    email: String,
-    tierId: String,
-    billing: String,
-    note: String,
-  ): String? {
-    val (pledge, err) = MusicoletEngine.validateSponsorPledge(name, email, tierId, billing, note)
-    if (pledge == null || err != null) return err ?: "Invalid sponsorship details."
-    _uiState.update { prev ->
-      val next = (listOf(pledge) + prev.sponsorPledges).take(20)
-      saveSponsorPledges(next)
-      prev.copy(
-        sponsorPledges = next,
-        statusMessage = "Recorded sponsorship pledge from ${pledge.name} ($${pledge.amountUsd}).",
-      )
-    }
-    return null
   }
 
   fun submitBlogNotifyEmail(email: String): String? {
@@ -951,7 +889,26 @@ class MusicoletViewModel(application: Application) : AndroidViewModel(applicatio
     loadAndPlay(track, 0L, autoPlay = true)
   }
 
+  /** Playback of a track that lost its file grant is blocked with a clear message instead of failing. */
+  private fun blockIfNeedsReimport(track: OfflineTrack, announce: Boolean): Boolean {
+    if (!track.needsReimport) return false
+    crossfadeJob?.cancel()
+    standbyPlayer.pause()
+    player.pause()
+    if (announce) {
+      _uiState.update {
+        it.copy(
+          isPlaying = false,
+          statusMessage = "'${track.title}' needs re-import: access to the file was lost. " +
+            "Add it again from phone storage to play it.",
+        )
+      }
+    }
+    return true
+  }
+
   private fun loadAndPlay(track: OfflineTrack, startPositionMs: Long, autoPlay: Boolean) {
+    if (blockIfNeedsReimport(track, announce = autoPlay)) return
     if (autoPlay) ensurePlaybackServiceStarted()
     crossfadeJob?.cancel()
     standbyPlayer.pause()
@@ -969,6 +926,7 @@ class MusicoletViewModel(application: Application) : AndroidViewModel(applicatio
   }
 
   private fun crossfadeToTrack(track: OfflineTrack, startPositionMs: Long) {
+    if (blockIfNeedsReimport(track, announce = true)) return
     ensurePlaybackServiceStarted()
     crossfadeJob?.cancel()
     val outgoing = player
@@ -1476,13 +1434,34 @@ class MusicoletViewModel(application: Application) : AndroidViewModel(applicatio
         _uiState.update { it.copy(importingFileCount = (it.importingFileCount - uris.size).coerceAtLeast(0)) }
       }
       if (imported != null) applyImportedTracks(imported)
+      val warnings = mutableListOf<String>()
       if (grantFailures > 0) {
-        // Not swallowed: these files play now but lose access after a restart (pruned on next launch).
-        reportImportError(
-          "Couldn't keep access to $grantFailures file(s). They play for now but will be removed after a " +
-            "restart. Re-import them, or remove some old imports first.",
-        )
+        // Not swallowed: these files play now; after a restart they show "Needs re-import".
+        warnings += "Couldn't keep access to $grantFailures file(s). They play for now, but after a restart " +
+          "they will need re-import."
       }
+      val persisted = withContext(Dispatchers.IO) { readPersistedReadUris() }
+      if (persisted != null) {
+        // Taking new grants past the cap makes Android drop the oldest ones: mark those tracks now.
+        val batchUris = uris.map { it.toString() }.toSet()
+        val older = _uiState.value.tracks.filter { it.sourceType == TrackSourceType.DEVICE && it.uri !in batchUris }
+        val dropped = UriGrantPolicy.staleTrackIds(older.map { it.id to it.uri }, persisted)
+          .filter { id -> older.any { it.id == id && !it.needsReimport } }
+          .toSet()
+        if (dropped.isNotEmpty()) {
+          _uiState.update { it.copy(tracks = UriGrantPolicy.markNeedsReimport(it.tracks, dropped)) }
+          warnings += "${dropped.size} older import(s) lost access and now need re-import."
+        }
+        val limit = UriGrantPolicy.persistedGrantLimit(Build.VERSION.SDK_INT)
+        when (UriGrantPolicy.grantCapStatus(persisted.size, Build.VERSION.SDK_INT)) {
+          GrantCapStatus.AT_LIMIT -> warnings += "Android's limit of $limit saved file permissions is reached. " +
+            "Importing more files makes the oldest imports need re-import. Remove tracks you no longer want first."
+          GrantCapStatus.NEAR_LIMIT -> warnings += "${persisted.size} of $limit saved file permissions used. " +
+            "Past the limit, Android drops the oldest and those tracks will need re-import."
+          GrantCapStatus.OK -> Unit
+        }
+      }
+      if (warnings.isNotEmpty()) reportImportError(warnings.joinToString(" "))
     }
   }
 
@@ -1495,9 +1474,21 @@ class MusicoletViewModel(application: Application) : AndroidViewModel(applicatio
   }
 
   private fun applyImportedTracks(imported: List<OfflineTrack>) {
-    val deduped = MusicoletEngine.dedupeImportedTracks(_uiState.value.tracks, imported)
+    val reimport = UriGrantPolicy.reconcileReimports(_uiState.value.tracks, imported)
+    val deduped = MusicoletEngine.dedupeImportedTracks(reimport.tracks, reimport.remainingIncoming)
+    if (reimport.restoredIds.isNotEmpty()) {
+      saveImportedTracks(reimport.tracks.filter { it.sourceType == TrackSourceType.DEVICE })
+      _uiState.update {
+        it.copy(
+          tracks = reimport.tracks,
+          statusMessage = "Restored ${reimport.restoredIds.size} track(s) that needed re-import.",
+        )
+      }
+    }
     if (deduped.isEmpty()) {
-      _uiState.update { it.copy(statusMessage = "Selected files are already in your library.") }
+      if (reimport.restoredIds.isEmpty()) {
+        _uiState.update { it.copy(statusMessage = "Selected files are already in your library.") }
+      }
       return
     }
     saveImportedTracks(_uiState.value.tracks.filter { it.sourceType == TrackSourceType.DEVICE } + deduped)
@@ -1703,42 +1694,6 @@ class MusicoletViewModel(application: Application) : AndroidViewModel(applicatio
     }.getOrElse { CrossfadeSettings() }
   }
 
-  private fun saveSponsorPledges(list: List<SponsorPledge>) {
-    val arr = JSONArray()
-    for (p in list) {
-      arr.put(
-        JSONObject()
-          .put("id", p.id)
-          .put("name", p.name)
-          .put("email", p.email)
-          .put("tierId", p.tierId)
-          .put("billing", p.billing)
-          .put("amountUsd", p.amountUsd)
-          .put("note", p.note),
-      )
-    }
-    prefs.edit().putString("sponsor_pledges_json", arr.toString()).apply()
-  }
-
-  private fun loadSponsorPledges(): List<SponsorPledge> {
-    val raw = prefs.getString("sponsor_pledges_json", null) ?: return emptyList()
-    return runCatching {
-      val arr = JSONArray(raw)
-      (0 until arr.length()).map { i ->
-        val obj = arr.getJSONObject(i)
-        SponsorPledge(
-          id = obj.getString("id"),
-          name = obj.getString("name"),
-          email = obj.getString("email"),
-          tierId = obj.getString("tierId"),
-          billing = obj.getString("billing"),
-          amountUsd = obj.getInt("amountUsd"),
-          note = obj.optString("note", ""),
-        )
-      }
-    }.getOrElse { emptyList() }
-  }
-
   private fun saveTagOverrides() {
     val root = JSONObject()
     for ((id, patch) in tagOverrides) {
@@ -1783,6 +1738,14 @@ class MusicoletViewModel(application: Application) : AndroidViewModel(applicatio
     }
     return result
   }
+
+  /** Persisted read grants as URI strings, or null if the list could not be read. */
+  private fun readPersistedReadUris(): Set<String>? = runCatching {
+    getApplication<Application>().contentResolver.persistedUriPermissions
+      .filter { it.isReadPermission }
+      .map { it.uri.toString() }
+      .toSet()
+  }.getOrNull()
 
   private fun saveImportedTracks(tracks: List<OfflineTrack>) {
     val arr = JSONArray()

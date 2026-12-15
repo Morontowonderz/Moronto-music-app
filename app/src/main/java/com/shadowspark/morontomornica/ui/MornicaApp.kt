@@ -155,7 +155,6 @@ import com.shadowspark.morontomornica.model.OfflineTrack
 import com.shadowspark.morontomornica.model.PIDGIN_OFFLINE_ARTICLE
 import com.shadowspark.morontomornica.model.PRO_COMING_SOON_HIGHLIGHTS
 import com.shadowspark.morontomornica.model.RepeatMode
-import com.shadowspark.morontomornica.model.SPONSOR_TIERS
 import com.shadowspark.morontomornica.model.STUDIO_TEMPLATES
 import com.shadowspark.morontomornica.model.SUPPORT_EMAIL
 import com.shadowspark.morontomornica.model.SortOption
@@ -320,7 +319,7 @@ fun MornicaApp(viewModel: MusicoletViewModel) {
             onImportAudio = openAudioPicker,
           )
           LibraryViewTab.GUIDE -> GuideScreen(strings = strings, viewModel = viewModel)
-          LibraryViewTab.SPONSOR -> SponsorScreen(state = state, viewModel = viewModel)
+          LibraryViewTab.SPONSOR -> SponsorScreen()
           LibraryViewTab.BLOG -> BlogScreen(state = state, viewModel = viewModel)
           LibraryViewTab.ABOUT -> AboutScreen(state = state, viewModel = viewModel)
           LibraryViewTab.PRIVACY -> PrivacyScreen(state = state, viewModel = viewModel)
@@ -718,7 +717,8 @@ private fun TrackRowCard(
   val isSaved = track.id in state.favoriteTrackIds
   var menuOpen by remember { mutableStateOf(false) }
 
-  val rowLabel = track.title + ", " + track.artist + ", " + MusicoletEngine.formatDurationMs(track.durationMs)
+  val rowLabel = track.title + ", " + track.artist + ", " + MusicoletEngine.formatDurationMs(track.durationMs) +
+    if (track.needsReimport) ", needs re-import, add the file again to play it" else ""
   Surface(
     onClick = { viewModel.playTrackInActiveQueue(track.id, 0L) },
     shape = RoundedCornerShape(12.dp),
@@ -765,6 +765,16 @@ private fun TrackRowCard(
           maxLines = 1,
           overflow = TextOverflow.Ellipsis,
         )
+        if (track.needsReimport) {
+          Text(
+            text = "Needs re-import · add the file again to play",
+            color = MornicaAmberStart,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+          )
+        }
         Text(
           text = "${track.folderName} · ${track.releaseYear}",
           color = MornicaCyan,
@@ -3185,19 +3195,10 @@ private fun BundledPrivacyPolicyCard() {
 }
 
 @Composable
-private fun SponsorScreen(
-  state: MusicoletUiState,
-  viewModel: MusicoletViewModel,
-) {
-  var billing by remember { mutableStateOf("monthly") }
-  var selectedTierId by remember { mutableStateOf(SPONSOR_TIERS[1].id) }
-  var name by remember { mutableStateOf("") }
-  var email by remember { mutableStateOf("") }
-  var note by remember { mutableStateOf("") }
-  var errorText by remember { mutableStateOf<String?>(null) }
-  var copiedNotice by remember { mutableStateOf(false) }
-  val clipboard = LocalClipboardManager.current
-
+private fun SponsorScreen() {
+  // Play payments policy: no prices, pledges or payment actions in the app. Informational only until
+  // a Play-compliant supporter option exists.
+  val label = "Supporter options, coming soon. No payments are taken in the app."
   LazyColumn(
     contentPadding = PaddingValues(bottom = 24.dp),
     verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -3207,136 +3208,21 @@ private fun SponsorScreen(
         shape = RoundedCornerShape(18.dp),
         color = MornicaSlateCard,
         border = BorderStroke(1.dp, MornicaSlateBorder),
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = label },
       ) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-          Text("Sponsor Moronto Music", color = MornicaEmerald, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
+          Text("Supporter options · Coming soon", color = MornicaEmerald, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
           Text(
-            "Back ad-free offline playback, African indie licensing showcases, and hardware DSP engineering.",
+            "Moronto Music is free, ad-free and works offline. Ways to support the project are not available yet.",
             color = MornicaTextMuted,
             fontSize = 12.sp,
           )
-          Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf("monthly" to "Monthly", "one-time" to "One-Time").forEach { (key, label) ->
-              val active = billing == key
-              OutlinedButton(
-                onClick = { billing = key },
-                border = BorderStroke(1.dp, if (active) MornicaEmerald else MornicaSlateBorder),
-                shape = RoundedCornerShape(10.dp),
-              ) {
-                Text(label, color = if (active) MornicaEmerald else MornicaTextLight, fontWeight = FontWeight.Bold, fontSize = 12.sp)
-              }
-            }
-          }
-          Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-          ) {
-            Text(
-              text = "Direct Desk: sponsor@morontomusic.app",
-              color = MornicaCyan,
-              fontSize = 12.sp,
-              fontWeight = FontWeight.SemiBold,
-            )
-            TextButton(onClick = {
-              clipboard.setText(AnnotatedString("sponsor@morontomusic.app"))
-              copiedNotice = true
-            }) {
-              Text(if (copiedNotice) "Copied" else "Copy Email", color = MornicaAmberStart, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-            }
-          }
-        }
-      }
-    }
-
-    items(SPONSOR_TIERS, key = { it.id }) { tier ->
-      val selected = selectedTierId == tier.id
-      val price = if (billing == "monthly") "$${tier.monthlyUsd}/mo" else "$${tier.oneTimeUsd} once"
-      Surface(
-        onClick = { selectedTierId = tier.id },
-        shape = RoundedCornerShape(14.dp),
-        color = if (selected) MornicaSlateElevated else MornicaSlateCard,
-        border = BorderStroke(1.dp, if (selected) MornicaEmerald else MornicaSlateBorder),
-        modifier = Modifier.fillMaxWidth(),
-      ) {
-        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-          Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-          ) {
-            Text(tier.name, color = MornicaTextLight, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-            Text(price, color = MornicaEmerald, fontWeight = FontWeight.ExtraBold, fontSize = 14.sp)
-          }
-          Text(tier.summary, color = MornicaTextMuted, fontSize = 12.sp)
-        }
-      }
-    }
-
-    item {
-      Surface(
-        shape = RoundedCornerShape(16.dp),
-        color = MornicaSlateCard,
-        border = BorderStroke(1.dp, MornicaSlateBorder),
-        modifier = Modifier.fillMaxWidth(),
-      ) {
-        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-          Text("Record Sponsorship Pledge", color = MornicaTextLight, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-          TagField("Your Name or Organization", name) { name = it }
-          TagField("Contact Email", email) { email = it }
-          TagField("Optional Dedication or Partner Note", note) { note = it }
-          if (errorText != null) {
-            Text(errorText!!, color = MornicaDangerRed, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-          }
-          Button(
-            onClick = {
-              val err = viewModel.submitSponsorPledge(name, email, selectedTierId, billing, note)
-              if (err != null) {
-                errorText = err
-              } else {
-                errorText = null
-                name = ""
-                email = ""
-                note = ""
-              }
-            },
-            colors = ButtonDefaults.buttonColors(containerColor = MornicaEmerald, contentColor = Color(0xFF04130E)),
-            shape = RoundedCornerShape(12.dp),
-            modifier = Modifier.fillMaxWidth(),
-          ) {
-            Text("Submit Sponsorship Pledge", fontWeight = FontWeight.Bold)
-          }
-        }
-      }
-    }
-
-    if (state.sponsorPledges.isNotEmpty()) {
-      item {
-        Text(
-          text = "Saved Sponsorship Ledger (${state.sponsorPledges.size} recorded)",
-          color = MornicaCyan,
-          fontWeight = FontWeight.Bold,
-          fontSize = 13.sp,
-        )
-      }
-      items(state.sponsorPledges, key = { it.id }) { pledge ->
-        Surface(
-          shape = RoundedCornerShape(12.dp),
-          color = MornicaSlateCard,
-          border = BorderStroke(1.dp, MornicaSlateBorder),
-          modifier = Modifier.fillMaxWidth(),
-        ) {
-          Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-              Text(pledge.name, color = MornicaTextLight, fontWeight = FontWeight.Bold, fontSize = 13.sp)
-              Text("$${pledge.amountUsd} · ${pledge.billing}", color = MornicaEmerald, fontWeight = FontWeight.Bold, fontSize = 12.sp)
-            }
-            Text("${pledge.tierId} · ${pledge.email}", color = MornicaTextMuted, fontSize = 11.sp)
-            if (pledge.note.isNotBlank()) {
-              Text(pledge.note, color = MornicaTextLight, fontSize = 11.sp)
-            }
-          }
+          Text(
+            "No payments are taken in the app.",
+            color = MornicaAmberStart,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.SemiBold,
+          )
         }
       }
     }
@@ -3606,7 +3492,7 @@ private fun AboutScreen(
               Text("User Guide", color = MornicaCyan, fontWeight = FontWeight.Bold, fontSize = 12.sp)
             }
             TextButton(onClick = { viewModel.selectTab(LibraryViewTab.SPONSOR) }) {
-              Text("Sponsor Us", color = MornicaEmerald, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+              Text("Supporters · Coming Soon", color = MornicaEmerald, fontWeight = FontWeight.Bold, fontSize = 12.sp)
             }
             TextButton(onClick = { viewModel.selectTab(LibraryViewTab.BLOG) }) {
               Text("Blog · Coming Soon", color = MornicaAmberStart, fontWeight = FontWeight.Bold, fontSize = 12.sp)
