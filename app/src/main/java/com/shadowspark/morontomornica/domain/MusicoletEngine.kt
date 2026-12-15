@@ -9,9 +9,7 @@ import com.shadowspark.morontomornica.model.OfflineTrack
 import com.shadowspark.morontomornica.model.PlaybackQueue
 import com.shadowspark.morontomornica.model.RepeatMode
 import com.shadowspark.morontomornica.model.SMART_PLAYLIST_GENRES
-import com.shadowspark.morontomornica.model.SPONSOR_TIERS
 import com.shadowspark.morontomornica.model.SortOption
-import com.shadowspark.morontomornica.model.SponsorPledge
 import com.shadowspark.morontomornica.model.TrackSourceType
 import java.util.Locale
 import java.util.UUID
@@ -571,36 +569,6 @@ object MusicoletEngine {
   }
 
   private val SIMPLE_EMAIL_REGEX = Regex("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$")
-
-  fun validateSponsorPledge(
-    name: String,
-    email: String,
-    tierId: String,
-    billing: String,
-    note: String = "",
-  ): Pair<SponsorPledge?, String?> {
-    val cleanName = name.trim()
-    val cleanEmail = email.trim().lowercase(Locale.ROOT)
-    val cleanNote = note.trim()
-    if (cleanName.length < 2) {
-      return null to "Enter your name or organization (at least 2 characters)."
-    }
-    if (!SIMPLE_EMAIL_REGEX.matches(cleanEmail)) {
-      return null to "Enter a valid email address for sponsorship confirmation."
-    }
-    val tier = SPONSOR_TIERS.find { it.id == tierId } ?: SPONSOR_TIERS.first()
-    val amount = if (billing == "monthly") tier.monthlyUsd else tier.oneTimeUsd
-    val pledge = SponsorPledge(
-      id = "pledge-${UUID.randomUUID().toString().take(8)}",
-      name = cleanName,
-      email = cleanEmail,
-      tierId = tier.id,
-      billing = billing,
-      amountUsd = amount,
-      note = cleanNote,
-    )
-    return pledge to null
-  }
 
   fun validateBlogNotifyEmail(email: String): Pair<String?, String?> {
     val clean = email.trim().lowercase(Locale.ROOT)

@@ -13,7 +13,7 @@ Moronto Music is an offline music player. It has no account, no sign-in, no ads,
 
 - Music you choose: when you tap "Add music", Android's file picker lets you choose audio files. The app keeps a link to each chosen file (with Android's permission to read it) plus the title, artist, album, year and length it reads from the file. Your audio files are not copied or uploaded.
 - Your library and settings: queues, playlists, favourites, playback position, equalizer, crossfade, sleep-timer and language/theme choices.
-- Optional forms: if you fill in a sponsor pledge or a "notify me" form, the name, email and note you type are saved only on this phone. They are not sent to us or to anyone else, and no email is sent.
+- Optional forms: if you fill in a "notify me" form, the email you type is saved only on this phone. It is not sent to us or to anyone else, and no email is sent.
 - Share cards: when you share a track card, the image is made in the app's private cache and handed to the app you pick. It is not saved to your gallery.
 
 ## What leaves your phone

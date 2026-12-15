@@ -48,7 +48,6 @@ import com.shadowspark.morontomornica.model.PlaybackQueue
 import com.shadowspark.morontomornica.model.RepeatMode
 import com.shadowspark.morontomornica.model.STUDIO_TEMPLATES
 import com.shadowspark.morontomornica.model.SortOption
-import com.shadowspark.morontomornica.model.SponsorPledge
 import com.shadowspark.morontomornica.model.TrackSourceType
 import com.shadowspark.morontomornica.playback.MornicaPlaybackDecks
 import com.shadowspark.morontomornica.playback.MediaSkipBridge
@@ -100,7 +99,6 @@ data class MusicoletUiState(
   val sharingTrackId: String? = null,
   val statusMessage: String? = null,
   val showSplash: Boolean = true,
-  val sponsorPledges: List<SponsorPledge> = emptyList(),
   val blogNotifyEmail: String? = null,
   val liveNotifyEmail: String? = null,
   val proNotifyEmail: String? = null,
@@ -225,7 +223,6 @@ class MusicoletViewModel(application: Application) : AndroidViewModel(applicatio
     val savedFavs = pruned.favoriteTrackIds
     val savedEq = loadEqualizer()
     val savedCrossfade = loadCrossfade()
-    val savedPledges = loadSponsorPledges()
     val savedBlogEmail = prefs.getString("blog_notify_email", null)
     val savedLiveEmail = prefs.getString("live_notify_email", null)
     val savedProEmail = prefs.getString("pro_notify_email", null)
@@ -263,7 +260,6 @@ class MusicoletViewModel(application: Application) : AndroidViewModel(applicatio
         equalizer = savedEq,
         crossfade = savedCrossfade,
         showSplash = true,
-        sponsorPledges = savedPledges,
         blogNotifyEmail = savedBlogEmail,
         liveNotifyEmail = savedLiveEmail,
         proNotifyEmail = savedProEmail,
@@ -683,26 +679,6 @@ class MusicoletViewModel(application: Application) : AndroidViewModel(applicatio
     _uiState.update {
       it.copy(statusMessage = "Playing $genre Smart Playlist (${group.tracks.size} tracks).")
     }
-  }
-
-  fun submitSponsorPledge(
-    name: String,
-    email: String,
-    tierId: String,
-    billing: String,
-    note: String,
-  ): String? {
-    val (pledge, err) = MusicoletEngine.validateSponsorPledge(name, email, tierId, billing, note)
-    if (pledge == null || err != null) return err ?: "Invalid sponsorship details."
-    _uiState.update { prev ->
-      val next = (listOf(pledge) + prev.sponsorPledges).take(20)
-      saveSponsorPledges(next)
-      prev.copy(
-        sponsorPledges = next,
-        statusMessage = "Recorded sponsorship pledge from ${pledge.name} ($${pledge.amountUsd}).",
-      )
-    }
-    return null
   }
 
   fun submitBlogNotifyEmail(email: String): String? {
@@ -1701,42 +1677,6 @@ class MusicoletViewModel(application: Application) : AndroidViewModel(applicatio
         ),
       )
     }.getOrElse { CrossfadeSettings() }
-  }
-
-  private fun saveSponsorPledges(list: List<SponsorPledge>) {
-    val arr = JSONArray()
-    for (p in list) {
-      arr.put(
-        JSONObject()
-          .put("id", p.id)
-          .put("name", p.name)
-          .put("email", p.email)
-          .put("tierId", p.tierId)
-          .put("billing", p.billing)
-          .put("amountUsd", p.amountUsd)
-          .put("note", p.note),
-      )
-    }
-    prefs.edit().putString("sponsor_pledges_json", arr.toString()).apply()
-  }
-
-  private fun loadSponsorPledges(): List<SponsorPledge> {
-    val raw = prefs.getString("sponsor_pledges_json", null) ?: return emptyList()
-    return runCatching {
-      val arr = JSONArray(raw)
-      (0 until arr.length()).map { i ->
-        val obj = arr.getJSONObject(i)
-        SponsorPledge(
-          id = obj.getString("id"),
-          name = obj.getString("name"),
-          email = obj.getString("email"),
-          tierId = obj.getString("tierId"),
-          billing = obj.getString("billing"),
-          amountUsd = obj.getInt("amountUsd"),
-          note = obj.optString("note", ""),
-        )
-      }
-    }.getOrElse { emptyList() }
   }
 
   private fun saveTagOverrides() {
