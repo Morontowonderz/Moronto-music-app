@@ -7,3 +7,11 @@
 # Readable stack traces from release builds (map with the mapping.txt R8 writes).
 -keepattributes SourceFile,LineNumberTable
 -renamesourcefileattribute SourceFile
+
+# Belt and braces: strip verbose/debug/info logging from release builds (warnings that remain are
+# written through MornicaLog, which logs only static text plus the exception class).
+-assumenosideeffects class android.util.Log {
+    public static int v(...);
+    public static int d(...);
+    public static int i(...);
+}

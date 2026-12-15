@@ -19,7 +19,6 @@ import android.media.audiofx.Virtualizer
 import android.net.Uri
 import android.os.SystemClock
 import android.provider.OpenableColumns
-import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.media3.common.MediaItem
@@ -1024,7 +1023,7 @@ class MusicoletViewModel(application: Application) : AndroidViewModel(applicatio
       val stepMs = 40L
       val steps = (overlapMs / stepMs).toInt().coerceAtLeast(1)
       val startedAt = android.os.SystemClock.elapsedRealtime()
-      Log.d(CROSSFADE_TAG, "start overlapMs=" + overlapMs + " steps=" + steps + " to=" + track.id)
+      MornicaLog.d(CROSSFADE_TAG, "start overlapMs=" + overlapMs + " steps=" + steps + " to=" + track.id)
       // Gains are relative to the live base volume (EQ preamp x focus duck), so a duck that starts or
       // ends mid-crossfade scales both decks together and the equal-power balance is preserved.
       val outgoingRel = (outgoing.volume / baseDeckVolume().coerceAtLeast(0.01f)).coerceIn(0f, 1f)
@@ -1041,7 +1040,7 @@ class MusicoletViewModel(application: Application) : AndroidViewModel(applicatio
       outgoing.seekTo(0L)
       outgoing.volume = finalVol
       incoming.volume = finalVol
-      Log.d(CROSSFADE_TAG, "done overlapMs=" + overlapMs + " elapsedMs=" + (android.os.SystemClock.elapsedRealtime() - startedAt))
+      MornicaLog.d(CROSSFADE_TAG, "done overlapMs=" + overlapMs + " elapsedMs=" + (android.os.SystemClock.elapsedRealtime() - startedAt))
     }
   }
 
@@ -1116,10 +1115,10 @@ class MusicoletViewModel(application: Application) : AndroidViewModel(applicatio
       queueSize = state.activeQueue.trackIds.size,
     )
     consecutivePlayFailures = if (decision.skipToNext) decision.consecutiveFailures else 0
-    Log.w(
+    MornicaLog.w(
       "MornicaPlayback",
-      "Playback failed for '" + (state.activeTrack?.title ?: "?") + "' (" + error.errorCodeName +
-        "), failures in a row=" + decision.consecutiveFailures + ", skip=" + decision.skipToNext,
+      "Playback failed: " + error.errorCodeName + ", failures in a row=" + decision.consecutiveFailures +
+        ", skip=" + decision.skipToNext,
       error,
     )
     _uiState.update { it.copy(isPlaying = false) }
@@ -1440,7 +1439,7 @@ class MusicoletViewModel(application: Application) : AndroidViewModel(applicatio
           Uri.parse(target.uri),
           Intent.FLAG_GRANT_READ_URI_PERMISSION,
         )
-      }.onFailure { Log.w("MornicaImport", "No persisted grant to release for removed track", it) }
+      }.onFailure { MornicaLog.w("MornicaImport", "No persisted grant to release for removed track", it) }
     }
 
     _uiState.update { prev ->
@@ -1491,7 +1490,7 @@ class MusicoletViewModel(application: Application) : AndroidViewModel(applicatio
               )
             }
             grant.exceptionOrNull()?.let {
-              Log.w("MornicaImport", "Could not persist read access for an imported file", it)
+              MornicaLog.w("MornicaImport", "Could not persist read access for an imported file", it)
               grantFailures += 1
             }
             readMetadataForUri(app, uri)
@@ -1500,7 +1499,7 @@ class MusicoletViewModel(application: Application) : AndroidViewModel(applicatio
       } catch (e: CancellationException) {
         throw e
       } catch (e: Exception) {
-        Log.w("MornicaImport", "Import of " + uris.size + " file(s) failed", e)
+        MornicaLog.w("MornicaImport", "Import of " + uris.size + " file(s) failed", e)
         reportImportError("Couldn't read the selected files. Try again or pick different files.")
         null
       } finally {
