@@ -555,20 +555,6 @@ class MusicoletViewModel(application: Application) : AndroidViewModel(applicatio
     }
   }
 
-  fun purchaseProPlan(planId: ProPlanId) {
-    val res = morontoBillingProvider.purchasePlan(planId)
-    if (!res.success) return
-    prefs.edit().putString("moronto_pro_plan", res.planId.key).apply()
-    _uiState.update {
-      it.copy(
-        isPro = true,
-        proPlan = res.planId,
-        isAdConsentDialogOpen = false,
-        statusMessage = res.message,
-      )
-    }
-  }
-
   fun restoreProPurchases() {
     val stored = ProPlanId.fromKey(prefs.getString("moronto_pro_plan", null))
     val res = morontoBillingProvider.restorePurchases(stored)
@@ -579,22 +565,6 @@ class MusicoletViewModel(application: Application) : AndroidViewModel(applicatio
         statusMessage = res.message,
       )
     }
-  }
-
-  fun grantRewardedEqUnlock() {
-    val expiresAt = System.currentTimeMillis() + 24L * 60L * 60L * 1_000L
-    prefs.edit().putLong("moronto_eq_reward_exp", expiresAt).apply()
-    _uiState.update {
-      it.copy(
-        eqRewardUnlockExpiresAtMs = expiresAt,
-        isRewardedAdDialogOpen = false,
-        statusMessage = "All 10-band EQ presets unlocked for 24 hours.",
-      )
-    }
-  }
-
-  fun setRewardedAdDialogOpen(open: Boolean) {
-    _uiState.update { it.copy(isRewardedAdDialogOpen = open) }
   }
 
   fun setAdConsent(status: AdConsentStatus) {
